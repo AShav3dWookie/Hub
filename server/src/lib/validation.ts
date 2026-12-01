@@ -116,6 +116,11 @@ export const updateListItemSchema = z.object({
   priority: listItemPrioritySchema,
 });
 
+/** `POST /api/todo/today/done` and `/skip`. */
+export const todayTodoActionSchema = z.object({
+  itemId: z.number().int().positive(),
+});
+
 export const createDeviceTokenSchema = z.object({
   name: z.string().trim().min(1).max(DEVICE_NAME_MAX_LENGTH),
   scope: z.enum(DEVICE_TOKEN_SCOPES).default("device"),

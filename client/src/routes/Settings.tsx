@@ -192,6 +192,7 @@ function NotificationsSection({ online }: { online: boolean }) {
       <Row label="This device" value={status ? (PUSH_STATUS_LABEL[status] ?? "Unknown") : "…"} />
       <p className="text-xs text-slate-500 dark:text-slate-400">
         Reminders at 9pm the day before and 9am on the day, and a week&apos;s notice of birthdays.
+        At 8am, one thing from your to-do list to do that day.
       </p>
       {hint && <p className="text-sm text-amber-600 dark:text-amber-400">{hint}</p>}
 

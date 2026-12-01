@@ -23,6 +23,7 @@ import { LocalValidationError } from "../local/localMutations.js";
 import { useEditableRoute } from "../components/EditModeProvider.js";
 import { ListItemInput } from "../components/ListItemInput.js";
 import { PRIORITY_LABEL, PriorityChip, nextPriority } from "../components/ListPriority.js";
+import { TodayTodoCard } from "../components/TodayTodoCard.js";
 import { useToast } from "../components/ToastProvider.js";
 import { useUnsavedChanges } from "../lib/unsavedChanges.js";
 import {
@@ -355,6 +356,8 @@ export function ListView({ listId, kind }: { listId: number; kind: ListKind }) {
       )}
 
       {(config.multipleLists || config.hasShops) && <ListEditing list={list} />}
+
+      {config.hasPriority && <TodayTodoCard />}
 
       <ListItemInput listId={list.id} listName={list.name} withPriority={config.hasPriority} />
 

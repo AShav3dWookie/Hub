@@ -11,8 +11,11 @@ import { compareTimeOfDay, minutesOfDay } from "./timeOfDay.js";
  * notification names. They are built from the same qualification rules the widget uses.
  */
 
-/** `hour_before` is not a fixed-time slot: see `HOUR_BEFORE` and `appointmentsStartingSoon`. */
-export type NotificationSlot = "morning" | "week_ahead" | "evening" | "hour_before";
+/**
+ * `hour_before` is not a fixed-time slot: see `HOUR_BEFORE` and `appointmentsStartingSoon`.
+ * `todo` names one item a day rather than everything due: see `TODO_SLOT`.
+ */
+export type NotificationSlot = "morning" | "week_ahead" | "evening" | "hour_before" | "todo";
 
 export interface NotificationSlotConfig {
   slot: NotificationSlot;
@@ -47,6 +50,26 @@ export const NOTIFICATION_SLOTS: readonly NotificationSlotConfig[] = [
  * "Tomorrow" the night before still names it, with its time.
  */
 export const HOUR_BEFORE = { slot: "hour_before", heading: "In an hour", leadMinutes: 60 } as const;
+
+/**
+ * The morning's one thing to do (`pickTodo`), from 8am until midday. Unlike the other slots it
+ * sends once a day, not once per item: whether anything was announced today is what counts, so
+ * the other to-dos never follow it as "unannounced". It carries Done and Skip buttons.
+ */
+export const TODO_SLOT = {
+  slot: "todo",
+  heading: "Today's one thing",
+  startMinute: 8 * 60,
+  endMinute: 12 * 60,
+} as const;
+
+/** The buttons on the morning to-do, as the service worker shows them and acts on them. */
+export const TODO_NOTIFICATION_ACTIONS = [
+  { action: "done", title: "Done" },
+  { action: "skip", title: "Skip" },
+] as const;
+
+export type TodoNotificationAction = (typeof TODO_NOTIFICATION_ACTIONS)[number]["action"];
 
 export interface NotificationItem {
   /** Stable identity used to never notify about the same thing twice: `note:<id>` or `log:<id>`. */
