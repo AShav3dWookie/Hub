@@ -46,7 +46,7 @@ See [notifications.md](notifications.md).
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `NOTIFY_TIMEZONE` | `Europe/London` | The IANA zone reminders are timed in (9pm the day before, 9am on the day). Follows BST/GMT by itself. The server refuses to start on a zone it doesn't recognise. |
+| `NOTIFY_TIMEZONE` | `Europe/London` | The IANA zone reminders are timed in (9pm the day before, 9am on the day, the 8am to-do), and the date the day's to-do is picked for. Follows BST/GMT by itself. The server refuses to start on a zone it doesn't recognise. |
 | `VAPID_SUBJECT` | `https://hub.aaronhanna.uk` | How push services can contact this server: a `mailto:` address or an `https://` URL. |
 
 ## Voice
