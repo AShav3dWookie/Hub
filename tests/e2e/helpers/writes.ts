@@ -41,6 +41,8 @@ export interface FeedRow {
   isDefault?: boolean;
   listId?: number;
   text?: string;
+  kind?: string;
+  priority?: string;
   latitude?: number | null;
   longitude?: number | null;
   radiusM?: number | null;

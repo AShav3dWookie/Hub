@@ -93,6 +93,23 @@ older client can't wipe one), and same-day items order untimed-first via `compar
 just hidden in the UI. `categories.test.ts` asserts every category has a config and metadata entry,
 so adding one without wiring it up fails the suite.
 
+### Lists: one model, several kinds
+
+Shopping and the to-do list share `lists` / `list_items`, sync, the offline replica and the screens.
+`LIST_KINDS` and `LIST_KIND_CONFIG` (`shared/src/lists.ts`) declare what differs per kind:
+- `multipleLists`: the to-do kind has only its main list; the server and the local mutations refuse
+  a second one.
+- `hasPriority`: items carry `list_items.priority` (high / medium / low, default medium) and sort
+  most urgent first (`listItemOrder`).
+- `hasShops`: lists can be tagged to a shop's location.
+- `path`, `label`, `mainListName`.
+
+Branch on those flags, never on `kind === "todo"`; letting the to-do kind have several lists is meant
+to be a flag flip plus its UI. Every kind has exactly one main list, seeded by a migration (0012
+shopping, 0018 to-do), so a new kind needs a seed too. `ListItemSyncDTO.priority` is optional on
+the wire because replicas hold items synced before it existed; `toListItemDTO` reads a missing one
+as medium.
+
 ### Shared business rules
 
 `shared/src/rules/*` holds every filtering, ordering, windowing and paging decision the app makes:

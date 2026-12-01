@@ -167,11 +167,11 @@ describe("migrations", () => {
     const db = runMigrations(tmpDb());
     const client = db.$client;
 
-    // 0012's seeded main shopping list is the only row a fresh database starts with, so it
-    // claimed row_seq 1.
+    // The seeded main lists (shopping from 0012, to-do from 0018) are the only rows a fresh
+    // database starts with, so they claimed row_seq 1 and 2.
     expect(client.prepare("SELECT * FROM sync_state").get()).toMatchObject({
       id: 1,
-      next_row_seq: 2,
+      next_row_seq: 3,
     });
 
     const triggers = (
@@ -304,7 +304,7 @@ describe("migrations", () => {
     const db = runMigrations(tmpDb());
     const c = db.$client;
 
-    expect(c.prepare("SELECT kind, name, is_default, row_seq FROM lists").all()).toEqual([
+    expect(c.prepare("SELECT kind, name, is_default, row_seq FROM lists WHERE kind = 'shopping'").all()).toEqual([
       { kind: "shopping", name: "Shopping", is_default: 1, row_seq: 1 },
     ]);
     const insert = c.prepare(
@@ -315,6 +315,41 @@ describe("migrations", () => {
     insert.run("Tesco", "tesco", 0);
 
     c.close();
+  });
+
+  it("0018 seeds the main to-do list, and existing list items become medium priority without re-syncing", () => {
+    const dbPath = tmpDb();
+    const db = new Database(dbPath);
+    const journal = JSON.parse(fs.readFileSync(path.join(drizzleDir, "meta", "_journal.json"), "utf8")) as {
+      entries: { tag: string }[];
+    };
+    const tags = journal.entries.map((e) => e.tag);
+    const at = tags.findIndex((t) => t.startsWith("0018_"));
+    for (const tag of tags.slice(0, at)) applyMigrationFile(db, tag);
+
+    db.prepare(
+      "INSERT INTO list_items (list_id, text, normalized_text, created_at, updated_at) VALUES (1, 'Eggs', 'eggs', 'x', 'x')",
+    ).run();
+    const itemSeq = () => (db.prepare("SELECT row_seq FROM list_items WHERE id = 1").get() as { row_seq: number }).row_seq;
+    const before = itemSeq();
+    applyMigrationFile(db, tags[at]);
+
+    expect(db.prepare("SELECT priority FROM list_items WHERE id = 1").get()).toEqual({ priority: "medium" });
+    expect(itemSeq()).toBe(before);
+    const todo = db.prepare("SELECT name, normalized_name, is_default, row_seq FROM lists WHERE kind = 'todo'").all() as {
+      row_seq: number;
+    }[];
+    expect(todo).toEqual([{ name: "To-do", normalized_name: "to-do", is_default: 1, row_seq: expect.any(Number) }]);
+    expect(todo[0].row_seq).toBeGreaterThan(before);
+    expect(() =>
+      db
+        .prepare(
+          "INSERT INTO lists (kind, name, normalized_name, is_default, created_at, updated_at) VALUES ('todo', 'Chores', 'chores', 1, 'x', 'x')",
+        )
+        .run(),
+    ).toThrow(/UNIQUE/);
+
+    db.close();
   });
 
   it("0015 adds an optional logs.time: existing logs stay untimed, and setting one reaches the change feed", () => {

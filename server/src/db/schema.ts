@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type {
   Category,
   DeviceTokenScope,
+  ListItemPriority,
   ListKind,
   NotificationSlot,
   ServerLogLevel,
@@ -204,9 +205,9 @@ export const entityNotes = sqliteTable(
 );
 
 /**
- * General-purpose lists (shopping is the only kind so far). Unique by normalized name within a
- * kind, so a spoken list name can never match two lists; the partial unique index allows
- * exactly one default ("main") list per kind. Migration 0012 seeds the main shopping list.
+ * General-purpose lists, of each kind in LIST_KINDS. Unique by normalized name within a kind, so
+ * a spoken list name can never match two lists; the partial unique index allows exactly one
+ * default ("main") list per kind. Migration 0012 seeds the main shopping list, 0018 the to-do.
  */
 export const lists = sqliteTable(
   "lists",
@@ -244,6 +245,8 @@ export const listItems = sqliteTable(
       .references(() => lists.id, { onDelete: "cascade" }),
     text: text("text").notNull(),
     normalizedText: text("normalized_text").notNull(),
+    // Every kind stores one; only a kind with `hasPriority` (LIST_KIND_CONFIG) shows or sets it.
+    priority: text("priority").$type<ListItemPriority>().notNull().default("medium"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
     ...syncColumns,

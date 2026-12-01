@@ -10,8 +10,10 @@ import {
   addListItem,
   createList,
   deleteListItem,
+  listLists,
   setListLocation,
   updateList,
+  updateListItem,
 } from "../../../server/src/services/listService.js";
 import { buildSnapshot, type LocalSnapshot } from "../../../client/src/local/snapshot.js";
 import type {
@@ -393,6 +395,16 @@ export function createParityFixture(): ParityFixture {
   addListItem(db, ms.id, { text: "Flowers" });
   updateList(db, tesco.id, { isDefault: true });
   setListLocation(db, ms.id, { latitude: 53.2274, longitude: -4.1293, radiusM: 75 });
+
+  // The to-do list: priorities sort ahead of age, items share a millisecond so only the id
+  // tie-break orders them within a tier, and one item's priority is changed after it was added.
+  const todo = listLists(db, "todo")[0];
+  addListItem(db, todo.id, { text: "Sort the loft", priority: "low" });
+  addListItem(db, todo.id, { text: "Tax return" });
+  addListItem(db, todo.id, { text: "Fix the bike", priority: "high" });
+  const gutters = addListItem(db, todo.id, { text: "Clear the gutters" });
+  addListItem(db, todo.id, { text: "Book MOT", priority: "high" });
+  updateListItem(db, todo.id, gutters.id, { priority: "high" });
 
   // Logs were created at the real clock, which is after TODAY, so none would count as planned
   // ahead and the upcoming-events checks would compare two empty lists. Created a month before

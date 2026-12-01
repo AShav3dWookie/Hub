@@ -268,8 +268,66 @@ describe("applyLocalMutation", () => {
 
       expect((await pendingOutbox()).map((r) => [r.type, r.payload])).toEqual([
         ["list.create", { kind: "shopping", name: "Aldi" }],
-        ["listItem.create", { listId: list.id, text: "Bread" }],
+        ["listItem.create", { listId: list.id, text: "Bread", priority: "medium" }],
       ]);
+    });
+
+    describe("the to-do list", () => {
+      const seedTodo = () =>
+        seedLocalDb({
+          lists: [
+            makeList({ id: 1, name: "Shopping", isDefault: true }),
+            makeList({ id: 5, kind: "todo", name: "To-do", normalizedName: "to-do", isDefault: true }),
+          ],
+          listItems: [makeListItem({ id: 50, listId: 5, text: "Fix the bike" })],
+        });
+
+      it("won't make a second to-do list, and queues nothing", async () => {
+        await seedTodo();
+        await expect(
+          applyLocalMutation({ type: "list.create", input: { kind: "todo", name: "Chores" } }),
+        ).rejects.toBeInstanceOf(LocalValidationError);
+        expect(await listOutbox()).toEqual([]);
+      });
+
+      it("adds a to-do with the priority asked for, and shopping items always at medium", async () => {
+        await seedTodo();
+        await applyLocalMutation({ type: "listItem.create", input: { listId: 5, text: "Tax", priority: "high" } });
+        await applyLocalMutation({ type: "listItem.create", input: { listId: 1, text: "Eggs", priority: "high" } });
+
+        const items = (await loadSnapshot()).listItems;
+        expect(items.find((i) => i.text === "Tax")?.priority).toBe("high");
+        expect(items.find((i) => i.text === "Eggs")?.priority).toBe("medium");
+      });
+
+      it("changes a synced to-do's priority, sending one update however many taps", async () => {
+        await seedTodo();
+        await applyLocalMutation({ type: "listItem.update", input: { listId: 5, itemId: 50, priority: "low" } });
+        await applyLocalMutation({ type: "listItem.update", input: { listId: 5, itemId: 50, priority: "high" } });
+
+        expect((await loadSnapshot()).listItems.find((i) => i.id === 50)?.priority).toBe("high");
+        expect((await pendingOutbox()).map((r) => [r.type, r.payload])).toEqual([
+          ["listItem.update", { listId: 5, itemId: 50, priority: "high" }],
+        ]);
+      });
+
+      it("folds a priority change on an unsynced to-do into its create", async () => {
+        await seedTodo();
+        const item = await applyLocalMutation({ type: "listItem.create", input: { listId: 5, text: "Tax" } });
+        await applyLocalMutation({ type: "listItem.update", input: { listId: 5, itemId: item.id, priority: "low" } });
+
+        expect((await pendingOutbox()).map((r) => [r.type, r.payload])).toEqual([
+          ["listItem.create", { listId: 5, text: "Tax", priority: "low" }],
+        ]);
+      });
+
+      it("refuses a priority on a shopping item", async () => {
+        await seedLists();
+        await expect(
+          applyLocalMutation({ type: "listItem.update", input: { listId: 2, itemId: 20, priority: "high" } }),
+        ).rejects.toBeInstanceOf(LocalValidationError);
+        expect(await listOutbox()).toEqual([]);
+      });
     });
 
     it("refuses a list name already in use, and queues nothing", async () => {

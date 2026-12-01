@@ -374,6 +374,30 @@ describe("applyMutations", () => {
       expect(getList(ctx.db, mainId()).items).toHaveLength(1);
     });
 
+    it("sets a to-do's priority on an item created offline in the same batch, and changes it later", () => {
+      setup();
+      const todoId = listLists(ctx.db, "todo")[0].id;
+      const results = run([
+        env({ mutationId: "t1", type: "listItem.create", tempId: -3, payload: { listId: todoId, text: "Bike", priority: "low" } }),
+        env({ mutationId: "t2", type: "listItem.update", payload: { listId: todoId, itemId: -3, priority: "high" } }),
+      ]);
+
+      expect(results.map((r) => r.status)).toEqual(["applied", "applied"]);
+      expect(getList(ctx.db, todoId).items).toEqual([expect.objectContaining({ text: "Bike", priority: "high" })]);
+    });
+
+    it("skips a priority change for an item ticked off elsewhere", () => {
+      setup();
+      const todoId = listLists(ctx.db, "todo")[0].id;
+      const bike = addListItem(ctx.db, todoId, { text: "Bike" });
+      deleteListItem(ctx.db, todoId, bike.id);
+
+      const [result] = run([
+        env({ type: "listItem.update", payload: { listId: todoId, itemId: bike.id, priority: "high" } }),
+      ]);
+      expect(result.status).toBe("skipped");
+    });
+
     it("treats ticking off an item that is already gone as done", () => {
       setup();
       const eggs = addListItem(ctx.db, mainId(), { text: "Eggs" });

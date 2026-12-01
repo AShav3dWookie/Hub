@@ -191,6 +191,12 @@ describe("server and offline client read parity", () => {
       expect(lists).toEqual(serverListLists(fx.db));
     });
 
+    it("agrees on the to-do kind's lists", () => {
+      const todo = local.listLists(fx.snap, "todo");
+      expect(todo.map((l) => l.itemCount)).toEqual([5]);
+      expect(todo).toEqual(serverListLists(fx.db, "todo"));
+    });
+
     it("agrees on each list's items", () => {
       for (const list of fx.snap.lists) {
         expect(local.getList(fx.snap, list.id)).toEqual(serverGetList(fx.db, list.id));
