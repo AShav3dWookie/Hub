@@ -61,7 +61,7 @@ export function toolFor(action: VoiceAction): Anthropic.Tool {
 
 // Stable across calls, so the hub's data and the words go in the user turn.
 function systemPrompt(): string {
-  return `You are the voice control of a home hub that keeps shopping lists and a diary. Each command was transcribed by phone speech recognition, so words may be misheard.
+  return `You are the voice control of a home hub that keeps shopping lists, a to-do list and a diary. Each command was transcribed by phone speech recognition, so words may be misheard.
 
 Answer every command with exactly one tool call: the action it asks for, filled in from the command and the hub's data. The user turn gives the hub's data as JSON in <context> and the command in <command>. Only use ids that appear in the context.
 

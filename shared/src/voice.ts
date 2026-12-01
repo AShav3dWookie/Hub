@@ -1,4 +1,5 @@
 import type { LoggableCategory } from "./categories.js";
+import type { ListItemPriority } from "./lists.js";
 
 /**
  * `POST /api/voice` — a spoken command, already turned into text by the phone, applied to the
@@ -33,7 +34,7 @@ export interface VoiceStatusResponse {
 }
 
 /** What voice can do. Each one is a module in server/src/voice/. */
-export type VoiceActionName = "add_to_list" | "create_log" | "add_important_date" | "not_supported";
+export type VoiceActionName = "add_to_list" | "add_todo" | "create_log" | "add_important_date" | "not_supported";
 
 /** One row a voice command created, as recorded for Undo. */
 export type VoiceRecord =
@@ -67,6 +68,15 @@ export interface AddToListReply extends VoiceReplyBase {
   alreadyOnList: string[];
 }
 
+export interface AddTodoReply extends VoiceReplyBase {
+  action: "add_todo";
+  list: { id: number; name: string };
+  /** To-dos newly put on the list, each with the priority it was given. */
+  added: { text: string; priority: ListItemPriority }[];
+  /** To-dos the list already had, so nothing was written for them (their priority is unchanged). */
+  alreadyOnList: string[];
+}
+
 export interface CreateLogReply extends VoiceReplyBase {
   action: "create_log";
   log: {
@@ -91,4 +101,4 @@ export interface AddImportantDateReply extends VoiceReplyBase {
   note: { id: number; entityId: number; tag: string; eventDate: string } | null;
 }
 
-export type VoiceCommandResponse = AddToListReply | CreateLogReply | AddImportantDateReply;
+export type VoiceCommandResponse = AddToListReply | AddTodoReply | CreateLogReply | AddImportantDateReply;

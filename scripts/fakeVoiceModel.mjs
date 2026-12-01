@@ -5,8 +5,8 @@
  * the real model code (lib/voiceModel.ts, the SDK, the tool schemas) and cost nothing: the key
  * is no good to the real API even if the base URL were wrong.
  *
- * It understands one shape, "add|put <item> [to|on <list>]", as a single item, and answers
- * not_supported to anything else. That is enough to prove the plumbing; understanding speech is
+ * It understands one shape, "add|put <item> [to|on <list>]", as a single item (add_todo when the
+ * list is "my to-do list", add_to_list otherwise), and answers not_supported to anything else. That is enough to prove the plumbing; understanding speech is
  * the real model's job, and `npm run voice:check` is where that gets tested.
  *
  *   node scripts/fakeVoiceModel.mjs [port]     (default 8787)
@@ -23,12 +23,18 @@ const words = (s) =>
 
 const GENERIC = new Set(["list", "shopping", "main", "the", "my"]);
 
+/** "my to-do list", "the todo list", "to do": the to-do list rather than a shop. */
+const TODO = /\bto[\s-]?do\b/i;
+
 /** The tool call the stand-in makes for a command, given the hub's context. */
 export function fakeAnswer(command, context) {
   const said = command.trim().replace(/[.!?]+$/, "");
   const add = /^(?:add|put)\b\s*(.*?)(?:\s+(?:to|onto|on)\s+(.+))?$/i.exec(said);
   if (!add) return { name: "not_supported", input: { reason: "the stand-in model only adds to lists" } };
   const [, item = "", target] = add;
+  if (target && TODO.test(target)) {
+    return { name: "add_todo", input: { listId: null, items: item ? [{ text: item, priority: null }] : [] } };
+  }
   const wanted = target ? words(target).filter((w) => !GENERIC.has(w)) : [];
   const list = wanted.length
     ? (context.lists ?? []).find((l) => wanted.every((w) => words(l.name).includes(w)))

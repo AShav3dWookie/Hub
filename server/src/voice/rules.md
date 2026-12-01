@@ -6,7 +6,9 @@ command is answered with exactly one action. Each rule here has lines in the phr
 
 ## Shopping lists: add_to_list
 
-- Something to buy, or "add X" that means nothing else, goes on a shopping list.
+- Something to buy, or "add X" that means nothing else, goes on a shopping list. A task, a chore
+  or a job to do is a to-do (add_todo), not shopping, even when it involves something to buy:
+  "buy a birthday present for Ada" is shopping, "sort out Ada's present" is a to-do.
 - Match the list by meaning, not spelling: "M&S", "marks and spencer" and "marks and sparks" all
   name "M&S – Bangor", and "sainsburys" names "Sainsbury's – Bangor". "The shopping list", or no
   list at all, means no particular list.
@@ -20,6 +22,21 @@ command is answered with exactly one action. Each rule here has lines in the phr
 - Fix an obvious mishearing only when the intended item is clear.
 - If a command plainly about shopping names nothing to add ("add to the Tesco list"), use
   add_to_list with no items.
+
+## The to-do list: add_todo
+
+- Something to do, with no particular day or time, goes on the to-do list: "remind me to fix the
+  bike", "I need to do my tax return", "add clear the gutters to my to-do list", "put ring the
+  council on my jobs list". "To-do", "todo", "to do", "jobs" and "tasks" all mean the to-do list.
+- A task said with a day or a time is an appointment (create_log), not a to-do: "ring the council
+  on Monday at 10" is an appointment.
+- listId: the to-do list it names, from the context's todoLists; otherwise null.
+- Write each task short, as a list entry, first letter capitalised, without "remind me to", "I need
+  to" or "my to-do list": "Fix the bike", "Do my tax return". Split separate tasks ("fix the bike
+  and clean the car" is two), but keep one task together ("Clean and polish the car").
+- priority: "high" for urgent, important, high priority, "as soon as possible", "top of the list";
+  "low" for low priority, no rush, whenever, "at some point", "when I get a chance"; otherwise null.
+  A word about one task applies to that task only.
 
 ## The diary: create_log
 
@@ -72,4 +89,4 @@ command is answered with exactly one action. Each rule here has lines in the phr
 
 - Questions ("what's on tomorrow?", "what's on my list?"), removing or changing something, and
   anything no other action can do are not_supported, with a few words saying what was asked.
-  Never put a question or a request like that on the shopping list.
+  Never put a question or a request like that on the shopping list or the to-do list.

@@ -96,6 +96,24 @@ class VoiceActivityTest {
     }
 
     @Test
+    fun `a to-do's reply is a notification with Undo, so a misheard priority can be taken back`() {
+        pair()
+        server.enqueue(
+            MockResponse().setBody(
+                """{"action":"add_todo","list":{"id":2,"name":"To-do"},"added":[{"text":"Fix the bike","priority":"high"}],
+                   "alreadyOnList":[],"parsedBy":"model","commandId":12,"message":"Added Fix the bike (high) to To-do"}""",
+            ),
+        )
+        open().hear("remind me to fix the bike urgently")
+
+        waitUntil { voiceReplies().isNotEmpty() }
+        val reply = voiceReplies().single()
+        assertEquals("Added Fix the bike (high) to To-do", reply.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals(listOf("Undo"), reply.actions.map { it.title.toString() })
+        assertNull(ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
     fun `each command gets its own reply rather than replacing the last`() {
         pair()
         appointmentReply()

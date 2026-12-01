@@ -35,8 +35,9 @@ const model = process.env.VOICE_MODEL || "claude-haiku-5-5";
 // Claude Haiku 5.5 list prices, per million tokens. Only used to print what a run cost.
 const USD_PER_MTOK = { input: 0.1, output: 0.5 };
 
-/** The hub every phrase is said to. Id 1 is the main list. */
+/** The hub every phrase is said to. Id 1 is the main shopping list, 5 the to-do list. */
 const MAIN_LIST = 1;
+const TODO_LIST = 5;
 /**
  * Monday 2 November 2026, mid-morning: "on Tuesday" is the 3rd, "next Tuesday" the 10th, and
  * "the 14th" is this month's.
@@ -51,6 +52,7 @@ const CONTEXT: VoiceContext = {
     { id: 3, name: "Sainsbury's – Bangor" },
     { id: 4, name: "Tesco Bangor" },
   ],
+  todoLists: [{ id: TODO_LIST, name: "To-do" }],
   people: [
     { id: 11, name: "Ada" },
     { id: 12, name: "Mo Salah" },
@@ -83,6 +85,50 @@ const PHRASES: { say: string; action: VoiceActionName; want: Record<string, unkn
   { say: "add bananas to the sains brees list", action: "add_to_list", want: { listId: 3, items: ["bananas"] } },
   { say: "add tesco value beans to marks and spencers", action: "add_to_list", want: { listId: 2, items: ["tesco value beans"] } },
   { say: "add coffee to tesco", action: "add_to_list", want: { listId: 4, items: ["coffee"] } },
+  // The to-do list. An item's priority null reads as medium.
+  {
+    say: "remind me to fix the bike",
+    action: "add_todo",
+    want: { listId: null, items: [{ text: "fix the bike", priority: "medium" }] },
+  },
+  { say: "I need to do my tax return", action: "add_todo", want: { items: [{ text: "do my tax return", priority: "medium" }] } },
+  {
+    say: "add clear the gutters to my to do list",
+    action: "add_todo",
+    want: { listId: null, items: [{ text: "clear the gutters", priority: "medium" }] },
+  },
+  { say: "put ring the council on my jobs list", action: "add_todo", want: { items: [{ text: "ring the council" }] } },
+  {
+    say: "urgent, book the MOT",
+    action: "add_todo",
+    want: { items: [{ text: "book the MOT", priority: "high" }] },
+  },
+  {
+    say: "add renew my passport to the to do list, high priority",
+    action: "add_todo",
+    want: { items: [{ text: "renew my passport", priority: "high" }] },
+  },
+  {
+    say: "remind me to sort the loft at some point, no rush",
+    action: "add_todo",
+    want: { items: [{ text: "sort the loft", priority: "low" }] },
+  },
+  {
+    say: "I need to fix the bike urgently and clean the car whenever",
+    action: "add_todo",
+    want: {
+      items: [
+        { text: "fix the bike", priority: "high" },
+        { text: "clean the car", priority: "low" },
+      ],
+    },
+  },
+  { say: "add clean and polish the car to my to do list", action: "add_todo", want: { items: [{ text: "clean and polish the car" }] } },
+  // Shopping or a to-do, and a to-do or an appointment.
+  { say: "add a birthday present for ada to the shopping list", action: "add_to_list", want: { listId: null } },
+  { say: "remind me to sort out ada's present", action: "add_todo", want: {} },
+  { say: "ring the council on monday at 10", action: "create_log", want: { category: "appointment", date: "2026-11-09", time: "10:00" } },
+  { say: "what's on my to do list", action: "not_supported", want: {} },
   // The diary: appointments. Today is Monday 2 November 2026.
   {
     say: "dentist next tuesday at 3",
@@ -198,21 +244,41 @@ const PHRASES: { say: string; action: VoiceActionName; want: Record<string, unkn
 /** Compare loosely: case, hyphens and spacing don't matter ("Semi-skimmed" = "semi skimmed"). */
 const loose = (s: string) => s.toLowerCase().replace(/[-–]/g, " ").replace(/\s+/g, " ").trim();
 
-function normalise(field: string, value: unknown): unknown {
-  if (field === "listId") return value ?? MAIN_LIST;
+function normalise(action: VoiceActionName, field: string, value: unknown): unknown {
+  // Null lands on the kind's main list, so it equals that list's id.
+  if (field === "listId") return value ?? (action === "add_todo" ? TODO_LIST : MAIN_LIST);
   // People compare by id, or by name when there's no id ("?aida"), in any order.
   if (field === "people" && Array.isArray(value)) {
     return (value as { id: number | null; name?: string }[]).map((p) => p.id ?? `?${loose(p.name ?? "")}`).sort();
   }
+  // A to-do compares by its text and priority (null is medium), or text alone when `want` gives
+  // no priority — so the wanted side decides how much matters.
+  if (typeof value === "object" && value !== null && "text" in value) {
+    const { text, priority } = value as { text: string; priority?: string | null };
+    return priority === undefined ? loose(text) : `${loose(text)} | ${priority ?? "medium"}`;
+  }
   if (typeof value === "string") return loose(value);
-  if (Array.isArray(value)) return value.map((v) => normalise(field, v));
+  if (Array.isArray(value)) return value.map((v) => normalise(action, field, v));
   return value;
 }
 
 /** The fields that came back wrong, as "field: got … want …" lines. */
-function mismatches(got: Record<string, unknown>, want: Record<string, unknown>): string[] {
+function mismatches(action: VoiceActionName, got: Record<string, unknown>, want: Record<string, unknown>): string[] {
+  /** A wanted to-do without a priority ignores the one that came back. */
+  const shaped = (g: unknown, w: unknown): unknown =>
+    Array.isArray(g) && Array.isArray(w)
+      ? g.map((item, i) =>
+          typeof item === "object" && item && w[i] && typeof w[i] === "object" && !("priority" in (w[i] as object))
+            ? { text: (item as { text: string }).text }
+            : item,
+        )
+      : g;
   return Object.entries(want)
-    .filter(([field, value]) => JSON.stringify(normalise(field, got[field])) !== JSON.stringify(normalise(field, value)))
+    .filter(
+      ([field, value]) =>
+        JSON.stringify(normalise(action, field, shaped(got[field], value))) !==
+        JSON.stringify(normalise(action, field, value)),
+    )
     .map(([field, value]) => `${field}: got ${JSON.stringify(got[field])}, want ${JSON.stringify(value)}`);
 }
 
@@ -249,7 +315,7 @@ async function checkPhrases(): Promise<boolean> {
           ? [`action: got ${call.action}, want ${phrase.action}`]
           : !parsed?.success
             ? ["input doesn't fit the action's schema"]
-            : mismatches(parsed.data as Record<string, unknown>, phrase.want);
+            : mismatches(phrase.action, parsed.data as Record<string, unknown>, phrase.want);
       if (problems.length > 0) failures++;
       console.log(`${problems.length === 0 ? "PASS" : "FAIL"}  ${String(ms).padStart(5)}ms  "${phrase.say}"`);
       console.log(`        ${call.action} ${JSON.stringify(call.input)}`);
