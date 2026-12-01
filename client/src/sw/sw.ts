@@ -6,6 +6,7 @@ import { CacheFirst, NetworkOnly } from "workbox-strategies";
 import { THUMB_CACHE } from "../sync/thumbnailCache.js";
 import { pullChanges } from "../sync/pull.js";
 import { PERIODIC_SYNC_TAG } from "./periodicSync.js";
+import { handleTodoAction, todoNotificationOptions } from "./todoActions.js";
 
 /**
  * The Logger service worker (injectManifest). Precaches the built app shell so the app opens
@@ -77,6 +78,15 @@ interface PushMessage {
   body: string;
   url: string;
   tag: string;
+  /** Buttons, on the morning to-do (Done / Skip). Android shows them; iOS doesn't. */
+  actions?: { action: string; title: string }[];
+  /** The morning to-do's item, which those buttons act on. */
+  todoItemId?: number;
+}
+
+interface ClickData {
+  url?: string;
+  todoItemId?: number;
 }
 
 self.addEventListener("push", (event) => {
@@ -86,34 +96,47 @@ self.addEventListener("push", (event) => {
   } catch {
     message = { title: "Logger", body: event.data?.text() ?? "", url: "/", tag: "logger" };
   }
-  event.waitUntil(
-    self.registration.showNotification(message.title, {
-      body: message.body,
-      tag: message.tag,
-      icon: "/pwa-192x192.png",
-      badge: "/pwa-192x192.png",
-      data: { url: message.url ?? "/" },
-    }),
-  );
+  const options =
+    message.todoItemId != null
+      ? todoNotificationOptions(message.body, message.todoItemId, message.tag)
+      : {
+          body: message.body,
+          tag: message.tag,
+          icon: "/pwa-192x192.png",
+          badge: "/pwa-192x192.png",
+          data: { url: message.url ?? "/" },
+        };
+  event.waitUntil(self.registration.showNotification(message.title, options));
 });
 
-// Tapping a notification brings the app forward — reusing an open window if there is one.
+/** Bring the app forward at `path`, reusing an open window if there is one. */
+async function openApp(path: string): Promise<void> {
+  const url = new URL(path, self.location.origin).href;
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const existing = windows[0];
+  if (existing) {
+    await existing.focus();
+    if (existing.url !== url) await existing.navigate(url).catch(() => undefined);
+    return;
+  }
+  await self.clients.openWindow(url);
+}
+
+// A button acts on the morning to-do (todoActions); a tap anywhere else opens the app.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL((event.notification.data as { url?: string } | null)?.url ?? "/", self.location.origin)
-    .href;
-  event.waitUntil(
-    (async () => {
-      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const existing = windows[0];
-      if (existing) {
-        await existing.focus();
-        if (existing.url !== url) await existing.navigate(url).catch(() => undefined);
-        return;
-      }
-      await self.clients.openWindow(url);
-    })(),
-  );
+  const data = (event.notification.data as ClickData | null) ?? {};
+  if (event.action && data.todoItemId != null) {
+    event.waitUntil(
+      handleTodoAction(event.action, data.todoItemId, event.notification.tag, {
+        fetch: (input, init) => fetch(input, init),
+        show: (title, options) => self.registration.showNotification(title, options as NotificationOptions),
+        open: openApp,
+      }),
+    );
+    return;
+  }
+  event.waitUntil(openApp(data.url ?? "/"));
 });
 
 // The browser replaced the subscription (keys rotated or expired) while the app may be closed.

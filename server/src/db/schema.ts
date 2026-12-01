@@ -395,6 +395,26 @@ export const notificationDeliveries = sqliteTable(
 );
 
 /**
+ * The day's one thing to do (`todoPickService`, `pickTodo`): what was picked on each local date
+ * and what was skipped. Today's pick is the latest `picked` row; its item being gone means it was
+ * done. Server-only and not synced, like `notification_deliveries`; no foreign key, because the
+ * point of a pick is that its item gets ticked off. Pruned after 30 days.
+ */
+export const todoPicks = sqliteTable(
+  "todo_picks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    firedOn: text("fired_on").notNull(),
+    itemId: integer("item_id").notNull(),
+    outcome: text("outcome").$type<"picked" | "skipped">().notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => ({
+    dayItemIdx: uniqueIndex("todo_picks_fired_on_item_id_idx").on(table.firedOn, table.itemId),
+  }),
+);
+
+/**
  * The hub's own log (`serverLogService`): what it did and why — voice commands, startup config,
  * 500s, reminders. Server-only and not synced, like `device_tokens`; read with a `logs` token
  * (`GET /api/device/logs`). Kept 14 days, capped at 10,000 rows.

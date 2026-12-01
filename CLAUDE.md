@@ -219,6 +219,14 @@ and when, and it reuses the widget's own qualification rules (`nextAnnualOccurre
   **appointment's** date, not the tick's, so a window spanning midnight still sends once.
   `isPlannedAhead` counts a timed log as a plan if created before its start (UTC `createdAt` vs
   local time, so up to the zone's offset out near the start).
+- 8am "Today's one thing" (`TODO_SLOT`, `remindTodo`): **one** to-do a day, with Done / Skip
+  buttons. Its dedup is "any `todo` delivery today", not per item, or the rest of the list would
+  follow as unannounced. The pick is `pickTodo` (`shared/src/rules/todo.ts`: most urgent tier,
+  then a hash of date + skip count) via `todoPickService`, which records it in the server-only
+  `todo_picks` table so the notification, the To-do screen's Today card and a retry all agree.
+  Today's pick whose item no longer exists means done. `/api/todo/today` (+ `/done`, `/skip`,
+  409 on a stale item) serves the card and the service worker's buttons
+  (`client/src/sw/todoActions.ts`), which open `/todo` on any failure.
 
 `server/src/services/notificationScheduler.ts` `runNotificationTick(db, now, { timeZone, send })`
 has no timetable of its own.

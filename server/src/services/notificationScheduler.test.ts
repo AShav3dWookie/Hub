@@ -10,6 +10,8 @@ import { createLog } from "./logService.js";
 import { listSubscriptions, upsertSubscription } from "./pushSubscriptionsService.js";
 import { DELIVERY_RETENTION_DAYS, runNotificationTick } from "./notificationScheduler.js";
 import { listLogs } from "./serverLogService.js";
+import { addListItem, getList, listLists } from "./listService.js";
+import { doneToday, todayPick } from "./todoPickService.js";
 
 const TZ = "Europe/London";
 
@@ -425,5 +427,97 @@ describe("runNotificationTick's log", () => {
     expect(listLogs(ctx.db, { source: "notifications", level: "warn" })).toEqual([
       expect.objectContaining({ message: 'No device accepted "Tomorrow: Physio"; retrying each minute' }),
     ]);
+  });
+});
+
+describe("the morning to-do", () => {
+  let ctx: ReturnType<typeof createTestDb>;
+  afterEach(() => ctx?.cleanup());
+
+  /** 8am in London on Tuesday 15 September 2026 (BST), and a minute before. */
+  const EIGHT = "2026-09-15T07:00:00Z";
+  const todoList = () => listLists(ctx.db, "todo")[0].id;
+
+  function setup(...items: [string, "high" | "medium" | "low"][]) {
+    ctx = createTestDb();
+    subscribe(ctx.db);
+    subscribedLongAgo(ctx.db);
+    for (const [text, priority] of items) addListItem(ctx.db, todoList(), { text, priority });
+  }
+  const tick = (iso: string, send: PushSender) => runNotificationTick(ctx.db, at(iso), { timeZone: TZ, send });
+
+  it("names one high-priority to-do at 8am, with Done and Skip, and not a minute earlier", async () => {
+    setup(["Sort the loft", "low"], ["Fix the bike", "high"], ["Tax return", "medium"]);
+    const { send, sent } = fakeSender();
+
+    await tick("2026-09-15T06:59:00Z", send);
+    expect(sent).toEqual([]);
+    await tick(EIGHT, send);
+
+    const bike = getList(ctx.db, todoList()).items.find((i) => i.text === "Fix the bike")!;
+    expect(sent.map((s) => s.payload)).toEqual([
+      {
+        title: "Today's one thing",
+        body: "Fix the bike",
+        url: "/todo",
+        tag: "todo/2026-09-15",
+        actions: [
+          { action: "done", title: "Done" },
+          { action: "skip", title: "Skip" },
+        ],
+        todoItemId: bike.id,
+      },
+    ]);
+    // Until midday: four hours, less the minute already gone.
+    expect(sent[0].ttlSeconds).toBe(4 * 60 * 60);
+  });
+
+  it("sends once a day, never following up with the rest of the list", async () => {
+    setup(["Fix the bike", "high"], ["Tax return", "medium"]);
+    const { send, sent } = fakeSender();
+    await tick(EIGHT, send);
+    await tick("2026-09-15T07:01:00Z", send);
+    await tick("2026-09-15T10:30:00Z", send);
+    expect(sent).toHaveLength(1);
+
+    await tick("2026-09-16T07:00:00Z", send);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("retries the same to-do when no device took it, until midday", async () => {
+    setup(["Fix the bike", "high"], ["Book the MOT", "high"], ["Renew passport", "high"]);
+    let outage = true;
+    const { send, sent } = fakeSender(() => (outage ? "failed" : "ok"));
+
+    await tick(EIGHT, send);
+    outage = false;
+    await tick("2026-09-15T07:01:00Z", send);
+    await tick("2026-09-15T07:02:00Z", send);
+
+    expect(sent.map((s) => s.payload.body)).toEqual([sent[0].payload.body, sent[0].payload.body]);
+    // The next day's, missed at 8am, still goes out at 11:59 (BST).
+    await tick("2026-09-16T10:59:00Z", send);
+    expect(sent).toHaveLength(3);
+  });
+
+  it("sends nothing for an empty to-do list, or once today's is already done", async () => {
+    setup();
+    const { send, sent } = fakeSender();
+    await tick(EIGHT, send);
+    expect(sent).toEqual([]);
+
+    addListItem(ctx.db, todoList(), { text: "Fix the bike" });
+    const { item } = todayPick(ctx.db, "2026-09-15");
+    doneToday(ctx.db, "2026-09-15", item!.id);
+    addListItem(ctx.db, todoList(), { text: "Tax return" });
+    await tick("2026-09-15T07:05:00Z", send);
+    expect(sent).toEqual([]);
+  });
+
+  it("sends nothing after midday, even if 8am was missed", async () => {
+    setup(["Fix the bike", "high"]);
+    const { send, sent } = fakeSender();
+    await tick("2026-09-15T11:00:00Z", send);
+    expect(sent).toEqual([]);
   });
 });

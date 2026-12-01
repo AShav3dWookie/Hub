@@ -123,6 +123,21 @@ export interface CreateListItemRequest {
   priority?: ListItemPriority;
 }
 
+/**
+ * `GET /api/todo/today` and what Done / Skip answer with: the day's one thing to do (`pickTodo`).
+ * `item` is null when there is nothing to do, or nothing left after skips; `done` when today's
+ * pick has been ticked off, from the notification, the Today card or the list itself.
+ */
+export interface TodayTodoDTO {
+  item: (ListItemDTO & { listName: string }) | null;
+  done: boolean;
+}
+
+/** `POST /api/todo/today/done` and `/skip`: which item the button was on, so a stale one can't act. */
+export interface TodayTodoActionRequest {
+  itemId: number;
+}
+
 /** Change an item. Only its priority can change so far, and only on a `hasPriority` kind. */
 export interface UpdateListItemRequest {
   priority: ListItemPriority;
