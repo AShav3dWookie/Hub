@@ -11,6 +11,7 @@ import {
   createListSchema,
   updateListSchema,
   createListItemSchema,
+  updateListItemSchema,
 } from "./validation.js";
 
 /**
@@ -38,6 +39,7 @@ export const MUTATION_TYPES = [
   "list.update",
   "list.delete",
   "listItem.create",
+  "listItem.update",
   "listItem.delete",
 ] as const;
 
@@ -80,5 +82,6 @@ export const mutationPayloadSchemas = {
   "list.update": z.intersection(z.object({ listId: posId }), updateListSchema),
   "list.delete": z.object({ listId: posId }),
   "listItem.create": z.intersection(z.object({ listId: posId }), createListItemSchema),
+  "listItem.update": z.intersection(z.object({ listId: posId, itemId: posId }), updateListItemSchema),
   "listItem.delete": z.object({ listId: posId, itemId: posId }),
 } satisfies Record<(typeof MUTATION_TYPES)[number], z.ZodType>;

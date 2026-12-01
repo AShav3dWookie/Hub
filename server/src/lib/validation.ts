@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CATEGORIES, LOGGABLE_CATEGORIES, NOTE_CATEGORIES } from "@logger/shared";
 import { daysInMonth, daysBetween } from "@logger/shared";
-import { LIST_KINDS, LIST_ITEM_MAX_LENGTH, LIST_NAME_MAX_LENGTH } from "@logger/shared";
+import { LIST_ITEM_PRIORITIES, LIST_KINDS, LIST_ITEM_MAX_LENGTH, LIST_NAME_MAX_LENGTH } from "@logger/shared";
 import { MAX_SHOP_RADIUS_M, MIN_SHOP_RADIUS_M } from "@logger/shared";
 import { DEVICE_NAME_MAX_LENGTH, DEVICE_TOKEN_SCOPES, VOICE_TEXT_MAX_LENGTH } from "@logger/shared";
 import { SERVER_LOG_LEVELS, SERVER_LOG_SOURCES } from "@logger/shared";
@@ -105,8 +105,15 @@ export const deviceListLocationSchema = z.object({
   location: listLocationSchema.nullable(),
 });
 
+export const listItemPrioritySchema = z.enum(LIST_ITEM_PRIORITIES);
+
 export const createListItemSchema = z.object({
   text: z.string().trim().min(1).max(LIST_ITEM_MAX_LENGTH),
+  priority: listItemPrioritySchema.optional(),
+});
+
+export const updateListItemSchema = z.object({
+  priority: listItemPrioritySchema,
 });
 
 export const createDeviceTokenSchema = z.object({

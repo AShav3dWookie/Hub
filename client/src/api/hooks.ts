@@ -20,6 +20,7 @@ import type {
   UpdateAlbumRequest,
   PersonTagInput,
   CreateListRequest,
+  ListItemPriority,
   ListKind,
   UpdateListRequest,
 } from "@logger/shared";
@@ -293,8 +294,16 @@ export function useDeleteList() {
 
 /** Not bound to one list, so the lists screen can quick-add to any row with one hook. */
 export function useAddListItem() {
-  return useRefreshingMutation(({ listId, text }: { listId: number; text: string }) =>
-    applyLocalMutation({ type: "listItem.create", input: { listId, text } }),
+  return useRefreshingMutation(
+    ({ listId, text, priority }: { listId: number; text: string; priority?: ListItemPriority }) =>
+      applyLocalMutation({ type: "listItem.create", input: { listId, text, priority } }),
+  );
+}
+
+export function useUpdateListItem() {
+  return useRefreshingMutation(
+    ({ listId, itemId, priority }: { listId: number; itemId: number; priority: ListItemPriority }) =>
+      applyLocalMutation({ type: "listItem.update", input: { listId, itemId, priority } }),
   );
 }
 

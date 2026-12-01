@@ -8,6 +8,7 @@ import {
   updateList,
   deleteList,
   addListItem,
+  updateListItem,
   deleteListItem,
   setListLocation,
 } from "./listService.js";
@@ -151,14 +152,75 @@ describe("listService", () => {
     addListItem(ctx.db, tesco.id, { text: "Eggs" });
 
     const { changes } = getChanges(ctx.db);
-    expect(changes.lists.map((l) => l.name)).toEqual(["Shopping", "Tesco"]);
+    expect(changes.lists.map((l) => l.name)).toEqual(["Shopping", "To-do", "Tesco"]);
     expect(changes.listItems).toEqual([
       expect.objectContaining({ listId: tesco.id, text: "Eggs", normalizedText: "eggs" }),
     ]);
   });
 
+  describe("the to-do list", () => {
+    const todoList = () => listLists(ctx.db, "todo")[0];
+
+    it("is there from the start, as the to-do kind's one main list", () => {
+      ctx = createTestDb();
+      expect(listLists(ctx.db, "todo")).toEqual([
+        expect.objectContaining({ name: "To-do", kind: "todo", isDefault: true, itemCount: 0 }),
+      ]);
+      expect(listLists(ctx.db).map((l) => l.name)).toEqual(["Shopping"]);
+    });
+
+    it("can't be joined by a second to-do list, even through an offline replay", () => {
+      ctx = createTestDb();
+      expect(() => createList(ctx.db, { kind: "todo", name: "Chores" })).toThrow(BadRequestError);
+      expect(() => findOrCreateList(ctx.db, { kind: "todo", name: "Chores" })).toThrow(BadRequestError);
+      // Replaying a create of the list that already exists is still fine.
+      expect(findOrCreateList(ctx.db, { kind: "todo", name: "to-do" }).id).toBe(todoList().id);
+      expect(listLists(ctx.db, "todo")).toHaveLength(1);
+    });
+
+    it("adds items at medium priority unless told otherwise, most urgent first", () => {
+      ctx = createTestDb();
+      const id = todoList().id;
+      addListItem(ctx.db, id, { text: "Tax return" });
+      addListItem(ctx.db, id, { text: "Fix the bike", priority: "high" });
+      addListItem(ctx.db, id, { text: "Sort the loft", priority: "low" });
+
+      expect(getList(ctx.db, id).items.map((i) => [i.text, i.priority])).toEqual([
+        ["Fix the bike", "high"],
+        ["Tax return", "medium"],
+        ["Sort the loft", "low"],
+      ]);
+    });
+
+    it("changes an item's priority, re-ordering the list and reaching the change feed", () => {
+      ctx = createTestDb();
+      const id = todoList().id;
+      addListItem(ctx.db, id, { text: "Fix the bike", priority: "high" });
+      const loft = addListItem(ctx.db, id, { text: "Sort the loft", priority: "low" });
+
+      expect(updateListItem(ctx.db, id, loft.id, { priority: "high" }).priority).toBe("high");
+      expect(getList(ctx.db, id).items.map((i) => i.text)).toEqual(["Fix the bike", "Sort the loft"]);
+      expect(getChanges(ctx.db).changes.listItems.find((i) => i.id === loft.id)).toMatchObject({ priority: "high" });
+    });
+
+    it("404s a priority change for an item that isn't on that list", () => {
+      ctx = createTestDb();
+      const eggs = addListItem(ctx.db, mainList().id, { text: "Eggs" });
+      expect(() => updateListItem(ctx.db, todoList().id, eggs.id, { priority: "high" })).toThrow(NotFoundError);
+    });
+
+    it("keeps shopping free of priorities", () => {
+      ctx = createTestDb();
+      const id = mainList().id;
+      const eggs = addListItem(ctx.db, id, { text: "Eggs", priority: "high" });
+
+      expect(eggs.priority).toBe("medium");
+      expect(() => updateListItem(ctx.db, id, eggs.id, { priority: "low" })).toThrow(BadRequestError);
+    });
+  });
+
   describe("a shop's location", () => {
-    const shop = { latitude: 53.2274, longitude: -4.1293, radiusM: 75 };
+    const shop ={ latitude: 53.2274, longitude: -4.1293, radiusM: 75 };
 
     it("is set, changed and cleared, and the other fields are left alone", () => {
       ctx = createTestDb();

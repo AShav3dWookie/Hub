@@ -1,14 +1,61 @@
 /**
- * General-purpose lists. Shopping is the only kind so far; the `kind` column exists so a later
- * to-do list is another member of LIST_KINDS rather than a second pair of tables.
+ * General-purpose lists. Every kind (shopping, to-do) shares the same tables, sync and screens.
+ * What differs between kinds is declared once in LIST_KIND_CONFIG, and the server, the app and
+ * voice branch on those flags, never on a kind's name.
  *
  * Every kind has exactly one default ("main") list, which voice entry falls back to when no
  * list is named. List names are unique per kind and items unique per list, both compared via
  * `normalizeTitle`, so the offline client dedupes exactly as the server does.
  */
-export const LIST_KINDS = ["shopping"] as const;
+export const LIST_KINDS = ["shopping", "todo"] as const;
 
 export type ListKind = (typeof LIST_KINDS)[number];
+
+export interface ListKindConfig {
+  /** The tab's and the screen's title. */
+  label: string;
+  /** Where the kind's screens live in the app. */
+  path: string;
+  /** The main list a migration seeds for the kind. */
+  mainListName: string;
+  /**
+   * Whether more lists of this kind can be made. When false the kind has only its main list: the
+   * server refuses a second one and the app hides list management.
+   */
+  multipleLists: boolean;
+  /** Items carry a priority (LIST_ITEM_PRIORITIES), shown, editable and sorted by. */
+  hasPriority: boolean;
+  /** A list can be tagged to a shop's location from the companion app. */
+  hasShops: boolean;
+}
+
+/** What each kind of list does. A new kind is an entry here plus a migration seeding its main list. */
+export const LIST_KIND_CONFIG: Record<ListKind, ListKindConfig> = {
+  shopping: {
+    label: "Shopping",
+    path: "/shopping",
+    mainListName: "Shopping",
+    multipleLists: true,
+    hasPriority: false,
+    hasShops: true,
+  },
+  todo: {
+    label: "To-do",
+    path: "/todo",
+    mainListName: "To-do",
+    multipleLists: false,
+    hasPriority: true,
+    hasShops: false,
+  },
+};
+
+/** Most urgent first, which is also the order a priority-sorted list shows them in. */
+export const LIST_ITEM_PRIORITIES = ["high", "medium", "low"] as const;
+
+export type ListItemPriority = (typeof LIST_ITEM_PRIORITIES)[number];
+
+/** What an item gets when nobody says otherwise, and what every kind without priority stores. */
+export const DEFAULT_LIST_ITEM_PRIORITY: ListItemPriority = "medium";
 
 export const LIST_NAME_MAX_LENGTH = 80;
 export const LIST_ITEM_MAX_LENGTH = 200;
@@ -32,6 +79,8 @@ export interface ListItemDTO {
   id: number;
   listId: number;
   text: string;
+  /** Always present; meaningful only for a kind with `hasPriority`. */
+  priority: ListItemPriority;
   createdAt: string;
 }
 
@@ -49,7 +98,7 @@ export interface ListSummaryDTO {
 }
 
 export interface ListDTO extends ListSummaryDTO {
-  /** Oldest first — the order they were added. */
+  /** Oldest first, the order they were added; by priority first for a `hasPriority` kind. */
   items: ListItemDTO[];
 }
 
@@ -70,4 +119,11 @@ export interface UpdateListRequest {
 
 export interface CreateListItemRequest {
   text: string;
+  /** Defaults to DEFAULT_LIST_ITEM_PRIORITY. Ignored for a kind without `hasPriority`. */
+  priority?: ListItemPriority;
+}
+
+/** Change an item. Only its priority can change so far, and only on a `hasPriority` kind. */
+export interface UpdateListItemRequest {
+  priority: ListItemPriority;
 }
