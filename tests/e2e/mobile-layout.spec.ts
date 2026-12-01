@@ -29,10 +29,12 @@ const ROUTES: { path: string; ready: (page: Page) => Promise<unknown> }[] = [
   { path: "/person/2", ready: (p) => p.getByRole("heading", { level: 1 }).waitFor() },
   { path: "/settings", ready: (p) => p.getByRole("heading", { level: 1 }).waitFor() },
   { path: "/shopping", ready: (p) => p.getByRole("link", { name: /Sainsbury/ }).waitFor() },
-  // The seed's second list (the migration's main list is 1): five items, each with its red X.
-  { path: "/shopping/2", ready: (p) => p.getByRole("button", { name: "Remove Eggs" }).waitFor() },
+  // The seed's Sainsbury's list (the migrations' main lists are 1, shopping, and 2, to-do): five
+  // items, each with its red X.
+  { path: "/shopping/3", ready: (p) => p.getByRole("button", { name: "Remove Eggs" }).waitFor() },
   // Renders outside Layout, so it has neither header nor tab bar and needs its own
   // safe-area handling — which is exactly why it is worth checking here.
+  { path: "/todo", ready: (p) => p.getByRole("button", { name: "Remove Sort the loft" }).waitFor() },
   { path: "/login", ready: (p) => p.getByRole("heading", { level: 1 }).waitFor() },
 ];
 
@@ -135,7 +137,7 @@ test.describe("mobile layout", () => {
     // The header grows a fourth control in edit mode (back, title, pencil, settings, and a
     // Log out button when auth is on), and each screen reveals a form the read-only pass
     // above never renders. Neither is measured anywhere else.
-    const EDITABLE = ["/entity/1", "/person/2", "/gallery", "/shopping/2"];
+    const EDITABLE = ["/entity/1", "/person/2", "/gallery", "/shopping/3"];
     const problems: string[] = [];
 
     for (const path of EDITABLE) {
@@ -203,7 +205,8 @@ test.describe("mobile layout", () => {
     const navBox = (await nav.boundingBox())!;
     expect(navBox.y + navBox.height, "the bar left the bottom edge").toBeCloseTo(viewport.height, 0);
     expect(navBox.y, "the second row didn't grow the bar upwards").toBeLessThan(closedTop);
-    for (const control of [shopping, page.getByRole("button", { name: "More tabs" })]) {
+    const todo = nav.getByRole("link", { name: "To-do" });
+    for (const control of [shopping, todo, page.getByRole("button", { name: "More tabs" })]) {
       const box = (await control.boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.y).toBeGreaterThanOrEqual(0);

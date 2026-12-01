@@ -129,6 +129,14 @@ describe("BottomNav", () => {
       expect(screen.getByTestId("path")).toHaveTextContent("/search");
     });
 
+    it("offers To-do beside Shopping, and lights it on the to-do list", async () => {
+      renderNav(["/todo"]);
+      await userEvent.click(handle());
+      const todo = screen.getByRole("link", { name: "To-do" });
+      expect(todo).toHaveAttribute("href", "/todo");
+      expect(todo).toHaveAttribute("aria-current", "page");
+    });
+
     it("goes to Shopping and closes the row behind it", async () => {
       renderNav(["/"]);
       await userEvent.click(handle());

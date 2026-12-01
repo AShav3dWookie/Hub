@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
-import { LIST_NAME_MAX_LENGTH, type ListSummaryDTO } from "@logger/shared";
+import { LIST_KIND_CONFIG, LIST_NAME_MAX_LENGTH, type ListKind, type ListSummaryDTO } from "@logger/shared";
 import { useCreateList, useLists } from "../api/hooks.js";
+import { ListView, MainBadge } from "./ListPage.js";
 import { LocalValidationError } from "../local/localMutations.js";
 import { ListItemInput } from "../components/ListItemInput.js";
 import { useToast } from "../components/ToastProvider.js";
@@ -22,15 +23,6 @@ export function itemCountLabel(count: number): string {
   return `${count} item${count === 1 ? "" : "s"}`;
 }
 
-/** A small "Main" pill beside the default list's name. */
-export function MainBadge() {
-  return (
-    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-      Main
-    </span>
-  );
-}
-
 function ListRow({
   list,
   adding,
@@ -40,11 +32,12 @@ function ListRow({
   adding: boolean;
   onToggleAdd: () => void;
 }) {
+  const config = LIST_KIND_CONFIG[list.kind];
   return (
     <li className={`flex flex-col gap-3 ${CARD_CLASS}`}>
       <div className="flex items-center gap-2">
         <Link
-          to={`/shopping/${list.id}`}
+          to={`${config.path}/${list.id}`}
           className="-mx-2 flex min-h-[44px] min-w-0 flex-1 flex-col justify-center rounded-md px-2 hover:bg-slate-50 dark:hover:bg-slate-800"
         >
           <span className="flex items-center gap-2">
@@ -66,13 +59,13 @@ function ListRow({
         </button>
       </div>
       {adding && (
-        <ListItemInput listId={list.id} listName={list.name} autoFocus />
+        <ListItemInput listId={list.id} listName={list.name} autoFocus withPriority={config.hasPriority} />
       )}
     </li>
   );
 }
 
-function NewListForm({ onDone }: { onDone: () => void }) {
+function NewListForm({ kind, onDone }: { kind: ListKind; onDone: () => void }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   useUnsavedChanges(name.trim() !== "");
@@ -84,7 +77,7 @@ function NewListForm({ onDone }: { onDone: () => void }) {
     const value = name.trim();
     if (!value) return;
     try {
-      await createList.mutateAsync({ name: value });
+      await createList.mutateAsync({ kind, name: value });
       showToast(`Created ${value}`);
       onDone();
     } catch (err) {
@@ -125,15 +118,27 @@ function NewListForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** Every shopping list, each with a quick-add, so most adds never open a list at all. */
-export function Shopping() {
-  const { data, isLoading } = useLists("shopping");
+/**
+ * A kind's screen, at its `path`. A kind with several lists (shopping) shows every list, each
+ * with a quick-add, so most adds never open a list at all. A kind with only its main list
+ * (to-do) goes straight to that list.
+ */
+export function ListsScreen({ kind }: { kind: ListKind }) {
+  const config = LIST_KIND_CONFIG[kind];
+  const { data, isLoading } = useLists(kind);
   const [addingTo, setAddingTo] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
 
+  if (!config.multipleLists) {
+    if (isLoading) return <p className="text-slate-500 dark:text-slate-400">Loading…</p>;
+    const main = data?.find((l) => l.isDefault);
+    if (!main) return <p className="text-slate-500 dark:text-slate-400">No {config.label} list yet.</p>;
+    return <ListView listId={main.id} kind={kind} />;
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-semibold">Shopping</h1>
+      <h1 className="text-2xl font-semibold">{config.label}</h1>
 
       {isLoading && <p className="text-slate-500 dark:text-slate-400">Loading…</p>}
 
@@ -149,7 +154,7 @@ export function Shopping() {
       </ul>
 
       {creating ? (
-        <NewListForm onDone={() => setCreating(false)} />
+        <NewListForm kind={kind} onDone={() => setCreating(false)} />
       ) : (
         <button
           type="button"
