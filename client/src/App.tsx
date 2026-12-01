@@ -16,8 +16,9 @@ import { AlbumDetail } from "./routes/AlbumDetail.js";
 import { Calendar } from "./routes/Calendar.js";
 import { Login } from "./routes/Login.js";
 import { Settings } from "./routes/Settings.js";
-import { Shopping } from "./routes/Shopping.js";
-import { ShoppingList } from "./routes/ShoppingList.js";
+import { LIST_KINDS, LIST_KIND_CONFIG } from "@logger/shared";
+import { ListsScreen } from "./routes/Lists.js";
+import { ListPage } from "./routes/ListPage.js";
 
 export function App() {
   useSync();
@@ -43,8 +44,19 @@ export function App() {
                 <Route path="/album/:id" element={<AlbumDetail />} />
                 <Route path="/entity/:id" element={<EntityDetail />} />
                 <Route path="/person/:id" element={<PersonProfile />} />
-                <Route path="/shopping" element={<Shopping />} />
-                <Route path="/shopping/:id" element={<ShoppingList />} />
+                {/* Each list kind at its own path: Shopping, To-do (LIST_KIND_CONFIG). */}
+                {LIST_KINDS.flatMap((kind) => [
+                  <Route
+                    key={kind}
+                    path={LIST_KIND_CONFIG[kind].path}
+                    element={<ListsScreen kind={kind} />}
+                  />,
+                  <Route
+                    key={`${kind}/:id`}
+                    path={`${LIST_KIND_CONFIG[kind].path}/:id`}
+                    element={<ListPage kind={kind} />}
+                  />,
+                ])}
               </Routes>
             </Layout>
           </ProtectedRoute>

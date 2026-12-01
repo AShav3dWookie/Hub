@@ -110,6 +110,11 @@ shopping, 0018 to-do), so a new kind needs a seed too. `ListItemSyncDTO.priority
 the wire because replicas hold items synced before it existed; `toListItemDTO` reads a missing one
 as medium.
 
+On the client, `App.tsx` mounts `ListsScreen` / `ListPage` (`routes/Lists.tsx`, `routes/ListPage.tsx`)
+at every kind's `path`, and each kind gets a tab in `MORE_TABS`. A single-list kind's path renders
+its main list directly. A list opened under another kind's path redirects to its own page. Migration
+0018 made the to-do list id 2, so the seed's Sainsbury's list is id 3.
+
 ### Shared business rules
 
 `shared/src/rules/*` holds every filtering, ordering, windowing and paging decision the app makes:

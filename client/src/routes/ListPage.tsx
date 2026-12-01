@@ -1,17 +1,28 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { MapPin, X } from "lucide-react";
 import {
   DEFAULT_SHOP_RADIUS_M,
+  LIST_ITEM_PRIORITIES,
+  LIST_KIND_CONFIG,
   LIST_NAME_MAX_LENGTH,
   MAX_SHOP_RADIUS_M,
   MIN_SHOP_RADIUS_M,
   type ListDTO,
+  type ListItemDTO,
+  type ListKind,
 } from "@logger/shared";
-import { useDeleteList, useDeleteListItem, useList, useUpdateList } from "../api/hooks.js";
+import {
+  useDeleteList,
+  useDeleteListItem,
+  useList,
+  useUpdateList,
+  useUpdateListItem,
+} from "../api/hooks.js";
 import { LocalValidationError } from "../local/localMutations.js";
 import { useEditableRoute } from "../components/EditModeProvider.js";
 import { ListItemInput } from "../components/ListItemInput.js";
+import { PRIORITY_LABEL, PriorityChip, nextPriority } from "../components/ListPriority.js";
 import { useToast } from "../components/ToastProvider.js";
 import { useUnsavedChanges } from "../lib/unsavedChanges.js";
 import {
@@ -22,8 +33,17 @@ import {
   FIELD_CLASS,
   PRIMARY_BUTTON_SM_CLASS,
   SECONDARY_BUTTON_SM_CLASS,
+  SECTION_HEADING,
 } from "../components/ui.js";
-import { MainBadge } from "./Shopping.js";
+
+/** A small "Main" pill beside the default list's name, for a kind with several lists. */
+export function MainBadge() {
+  return (
+    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+      Main
+    </span>
+  );
+}
 
 /**
  * The shop's geofence. It is tagged from the companion app while standing in the shop (a web
@@ -127,8 +147,19 @@ function ShopLocationEditor({ list }: { list: ListDTO }) {
   );
 }
 
-/** Rename, make main and delete — the header pencil's controls. */
+/**
+ * The header pencil's controls: rename, make main and delete for a kind with several lists, and
+ * the shop's geofence for a kind with shops. Mounted only for a kind that has one of them, since
+ * opting into edit mode is what puts the pencil in the header.
+ */
+function ListEditing({ list }: { list: ListDTO }) {
+  const editing = useEditableRoute();
+  // Mounted only while editing, so each visit to edit mode starts from the current name.
+  return editing ? <ListEditor list={list} /> : null;
+}
+
 function ListEditor({ list }: { list: ListDTO }) {
+  const config = LIST_KIND_CONFIG[list.kind];
   const [name, setName] = useState(list.name);
   const [error, setError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -168,7 +199,7 @@ function ListEditor({ list }: { list: ListDTO }) {
     try {
       await deleteList.mutateAsync(list.id);
       showToast("List deleted");
-      navigate("/shopping");
+      navigate(config.path);
     } catch (err) {
       setConfirmingDelete(false);
       reportError(err, "Could not delete the list");
@@ -177,6 +208,7 @@ function ListEditor({ list }: { list: ListDTO }) {
 
   return (
     <div className={`flex flex-col gap-3 ${CARD_CLASS}`}>
+      {config.multipleLists && (
       <form onSubmit={handleRename} className="flex flex-col gap-2">
         <input
           type="text"
@@ -197,15 +229,16 @@ function ListEditor({ list }: { list: ListDTO }) {
           Save name
         </button>
       </form>
+      )}
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {error}
         </p>
       )}
 
-      <ShopLocationEditor list={list} />
+      {config.hasShops && <ShopLocationEditor list={list} />}
 
-      {list.isDefault ? (
+      {!config.multipleLists ? null : list.isDefault ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">
           This is the main list. Voice adds go here when no list is named, and it can't be
           deleted — make another list main first.
@@ -246,16 +279,34 @@ function ListEditor({ list }: { list: ListDTO }) {
   );
 }
 
-export function ShoppingList() {
+const ITEMS_CLASS =
+  "flex flex-col divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900";
+
+/** A list's page at `<kind path>/:id`. */
+export function ListPage({ kind }: { kind: ListKind }) {
   const { id } = useParams<{ id: string }>();
-  const listId = Number(id);
+  return <ListView listId={Number(id)} kind={kind} />;
+}
+
+/**
+ * One list: its items and the add field, plus whatever the kind's flags call for. Also what a
+ * kind with only its main list shows at its own path.
+ */
+export function ListView({ listId, kind }: { listId: number; kind: ListKind }) {
+  const config = LIST_KIND_CONFIG[kind];
   const { data: list, isLoading, isError } = useList(listId);
   const deleteItem = useDeleteListItem();
-  const editing = useEditableRoute();
+  const updateItem = useUpdateListItem();
   const { showToast } = useToast();
 
   if (isLoading) return <p className="text-slate-500 dark:text-slate-400">Loading…</p>;
   if (isError || !list) return <p className="text-slate-500 dark:text-slate-400">List not found.</p>;
+  // Opened under another kind's path (/shopping/<a to-do list's id>): go to its own page, so it
+  // is never shown with the wrong kind's controls.
+  if (list.kind !== kind) {
+    const own = LIST_KIND_CONFIG[list.kind];
+    return <Navigate to={own.multipleLists ? `${own.path}/${list.id}` : own.path} replace />;
+  }
 
   async function handleRemove(itemId: number) {
     try {
@@ -265,42 +316,64 @@ export function ShoppingList() {
     }
   }
 
+  async function handleCycle(item: ListItemDTO) {
+    try {
+      await updateItem.mutateAsync({ listId, itemId: item.id, priority: nextPriority(item.priority) });
+    } catch {
+      showToast("Could not change the priority");
+    }
+  }
+
+  const row = (item: ListItemDTO) => (
+    <li key={item.id} className="flex items-center gap-2 py-1 pl-4 pr-1">
+      <span className="min-w-0 flex-1 break-words dark:text-white">{item.text}</span>
+      {config.hasPriority && (
+        <PriorityChip itemText={item.text} priority={item.priority} onCycle={() => handleCycle(item)} />
+      )}
+      <button
+        type="button"
+        aria-label={`Remove ${item.text}`}
+        onClick={() => handleRemove(item.id)}
+        className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
+      >
+        <X aria-hidden className="h-6 w-6" />
+      </button>
+    </li>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold">
         <span className="break-words">{list.name}</span>
-        {list.isDefault && <MainBadge />}
+        {config.multipleLists && list.isDefault && <MainBadge />}
       </h1>
-      {list.location && (
+      {config.hasShops && list.location && (
         <p className="-mt-3 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
           <MapPin aria-hidden className="h-4 w-4" />
           Tagged to a shop · {list.location.radiusM} m
         </p>
       )}
 
-      {/* Mounted only while editing, so each visit to edit mode starts from the current name. */}
-      {editing && <ListEditor list={list} />}
+      {(config.multipleLists || config.hasShops) && <ListEditing list={list} />}
 
-      <ListItemInput listId={list.id} listName={list.name} />
+      <ListItemInput listId={list.id} listName={list.name} withPriority={config.hasPriority} />
 
       {list.items.length === 0 ? (
         <p className="text-slate-500 dark:text-slate-400">Nothing on this list.</p>
+      ) : config.hasPriority ? (
+        // Already in priority order; grouped so the tiers read at a glance.
+        LIST_ITEM_PRIORITIES.map((p) => {
+          const tier = list.items.filter((i) => i.priority === p);
+          if (tier.length === 0) return null;
+          return (
+            <section key={p} aria-label={`${PRIORITY_LABEL[p]} priority`} className="flex flex-col gap-2">
+              <h2 className={SECTION_HEADING}>{PRIORITY_LABEL[p]}</h2>
+              <ul className={ITEMS_CLASS}>{tier.map(row)}</ul>
+            </section>
+          );
+        })
       ) : (
-        <ul className="flex flex-col divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900">
-          {list.items.map((item) => (
-            <li key={item.id} className="flex items-center gap-2 py-1 pl-4 pr-1">
-              <span className="min-w-0 flex-1 break-words dark:text-white">{item.text}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${item.text}`}
-                onClick={() => handleRemove(item.id)}
-                className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
-              >
-                <X aria-hidden className="h-6 w-6" />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <ul className={ITEMS_CLASS}>{list.items.map(row)}</ul>
       )}
     </div>
   );

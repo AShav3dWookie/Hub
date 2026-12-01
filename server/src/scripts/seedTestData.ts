@@ -192,6 +192,18 @@ for (const text of ["Eggs", "Semi-skimmed milk", "Sourdough loaf", "Bananas", "C
 setListLocation(db, sainsburys.id, { latitude: 53.2161, longitude: -4.1529, radiusM: 75 });
 createList(db, { name: "M&S – Bangor" });
 
+// --- The to-do list (also created by a migration), one item of each priority and then some ---
+const todoList = listLists(db, "todo")[0];
+for (const [text, priority] of [
+  ["Book the MOT", "high"],
+  ["Fix the bike's back brake", "high"],
+  ["Tax return", "medium"],
+  ["Clear the gutters", "medium"],
+  ["Sort the loft", "low"],
+] as const) {
+  addListItem(db, todoList.id, { text, priority });
+}
+
 // --- Photos (on a movie and an eating_out log — the two hasPeople categories) ---
 const photosDir = path.join(path.dirname(dbPath), "photos");
 

@@ -5,8 +5,8 @@ import { Routes, Route } from "react-router-dom";
 import { renderWithProviders } from "../test/renderWithProviders.js";
 import { makeList, makeListItem, resetFixtureCounters, seedLocalDb } from "../test/seedLocalDb.js";
 import { pendingOutbox } from "../local/outbox.js";
-import { Shopping } from "./Shopping.js";
-import { ShoppingList } from "./ShoppingList.js";
+import { ListsScreen } from "./Lists.js";
+import { ListPage } from "./ListPage.js";
 
 vi.mock("../api/afterMutation.js", () => ({
   refreshAfterMutation: (qc: { invalidateQueries: () => unknown }) => {
@@ -21,8 +21,8 @@ let tescoId: number;
 function render(id: number, editing = false) {
   return renderWithProviders(
     <Routes>
-      <Route path="/shopping" element={<Shopping />} />
-      <Route path="/shopping/:id" element={<ShoppingList />} />
+      <Route path="/shopping" element={<ListsScreen kind="shopping" />} />
+      <Route path="/shopping/:id" element={<ListPage kind="shopping" />} />
     </Routes>,
     { route: `/shopping/${id}`, editing },
   );
