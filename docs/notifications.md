@@ -9,9 +9,27 @@ The app sends reminders for everything the home screen's "What's on" lists: impo
 | **9am** on the day | "Today" — everything happening today, except appointments with a time |
 | **An hour before** | "In an hour" — an appointment with a time, instead of its 9am reminder |
 | **9am**, 7 days before | "In a week" — important dates whose tag contains *birthday* |
+| **8am** every day | "Today's one thing" — one item from the to-do list, with **Done** and **Skip** |
 
 Several things in one slot arrive as **one** notification. At 9am, "Today" and "In a week" share
 a notification. Times are in `NOTIFY_TIMEZONE` (default `Europe/London`), so they follow BST/GMT.
+
+## The morning to-do
+
+At 8am the hub picks **one** thing from the to-do list for the day, at random among the most
+urgent priority that has anything (all the High ones, else the Medium ones, else the Low).
+
+- **Done** ticks it off the list. **Skip** keeps it on the list and shows another in its place,
+  until there's nothing left to offer.
+- The pick holds for the whole day: the To-do screen's **Today's one thing** card shows the same
+  item, with the same buttons. That card is how to act on it from an iPhone, which doesn't show
+  notification buttons; tapping the notification opens the To-do screen.
+- Ticking the picked item off on the list counts as done. A new item added later in the day
+  doesn't change the day's pick.
+- Nothing is sent when the to-do list is empty. A device that was off at 8am still gets it until
+  midday.
+- If a button can't reach the hub (offline, signed out, or the pick has moved on), the tap opens
+  the To-do screen instead.
 
 ## Turning it on
 

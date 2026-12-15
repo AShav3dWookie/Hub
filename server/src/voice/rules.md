@@ -6,7 +6,9 @@ command is answered with exactly one action. Each rule here has lines in the phr
 
 ## Shopping lists: add_to_list
 
-- Something to buy, or "add X" that means nothing else, goes on a shopping list.
+- Something to buy, or "add X" that means nothing else, goes on a shopping list. A task, a chore
+  or a job to do is a to-do (add_todo), not shopping, even when it involves something to buy:
+  "buy a birthday present for Ada" is shopping, "sort out Ada's present" is a to-do.
 - Match the list by meaning, not spelling: "M&S", "marks and spencer" and "marks and sparks" all
   name "M&S – Bangor", and "sainsburys" names "Sainsbury's – Bangor". "The shopping list", or no
   list at all, means no particular list.
@@ -21,11 +23,30 @@ command is answered with exactly one action. Each rule here has lines in the phr
 - If a command plainly about shopping names nothing to add ("add to the Tesco list"), use
   add_to_list with no items.
 
+## The to-do list: add_todo
+
+- Something to do, with no particular day or time, goes on the to-do list: "remind me to fix the
+  bike", "I need to do my tax return", "add clear the gutters to my to-do list", "put ring the
+  council on my jobs list". "To-do", "todo", "to do", "jobs" and "tasks" all mean the to-do list.
+- A task said with a day or a time is an appointment (create_log), not a to-do: "ring the council
+  on Monday at 10" is an appointment.
+- Booking or arranging something, with no day or time said, is a to-do: "book the MOT", "sort out
+  a dentist appointment", "arrange a haircut" are to-dos. Only a day or a time makes it an
+  appointment ("MOT tomorrow at half 9").
+- listId: the to-do list it names, from the context's todoLists; otherwise null.
+- Write each task short, as a list entry, first letter capitalised, without "remind me to", "I need
+  to" or "my to-do list": "Fix the bike", "Do my tax return". Split separate tasks ("fix the bike
+  and clean the car" is two), but keep one task together ("Clean and polish the car").
+- priority: "high" for urgent, important, high priority, "as soon as possible", "top of the list";
+  "low" for low priority, no rush, whenever, "at some point", "when I get a chance"; otherwise null.
+  A word about one task applies to that task only.
+
 ## The diary: create_log
 
 - An appointment is something booked for a day or a time: the dentist, a doctor's appointment, a
   haircut, an MOT, a meeting, a delivery. "Dentist next Tuesday at 3" is an appointment, never a
-  shopping item. Its category is appointment.
+  shopping item. Its category is appointment. Without a day or a time said, it is a to-do
+  (add_todo).
 - The title is what it is, short, with its first letter capitalised: "Dentist", "Haircut",
   "Car MOT". Leave out the date and time words.
 - Work out the exact date from today in the context. Look days up in its comingDays list rather
@@ -62,7 +83,9 @@ command is answered with exactly one action. Each rule here has lines in the phr
 - A date that comes round every year for someone: "Ada's birthday is the 3rd of March", "Zoe
   and Tom's anniversary is 12 June", "Mo started his new job on 1 September".
 - personId is the person it belongs to, matched by meaning to the context's people as for
-  create_log; null if they aren't there. For a couple, use the first person named.
+  create_log; null if they aren't there. A short form or nickname matches ("Zo" is Zoe), but a
+  different name that only looks alike does not ("Aida" is not Ada): that is someone the hub
+  doesn't know, so null. For a couple, use the first person named.
 - tag says what the date is, short and capitalised: "Birthday", "Anniversary", "New job".
 - month and day as said; year only if a year was said, otherwise null. "The 3rd" with no month
   means the month it next falls in, from today.
@@ -72,4 +95,4 @@ command is answered with exactly one action. Each rule here has lines in the phr
 
 - Questions ("what's on tomorrow?", "what's on my list?"), removing or changing something, and
   anything no other action can do are not_supported, with a few words saying what was asked.
-  Never put a question or a request like that on the shopping list.
+  Never put a question or a request like that on the shopping list or the to-do list.

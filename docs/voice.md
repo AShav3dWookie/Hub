@@ -59,7 +59,8 @@ The server turns a command into exactly one **action**, and the action does the 
 
 - **Actions are code** (`server/src/voice/`): what voice *can* do. Each one is a module with an
   input schema, checks against the real data, a call into the same services the app's own forms
-  use, and its reply. Today there is one, `add_to_list`.
+  use, and its reply: `add_to_list` (shopping), `add_todo` (the to-do list), `create_log` (the
+  diary), `add_important_date`, and `not_supported` for anything else.
 - **Rules are text** (`server/src/voice/rules.md`): *when and how* each action is used, in plain
   English — what counts as a shopping item, how lists are matched, list nicknames. The model
   reads them with every command. Rules only steer between actions; they can't add a new one.
@@ -78,6 +79,23 @@ Rules ship with a release, like code.
   ("6 eggs"); filler goes ("can you add some…").
 - **Items already on the list** aren't added twice; the reply says they were already there.
 - **Adding only, for now.** Removing by voice may come later as another action.
+
+### The to-do list
+
+"Remind me to fix the bike", "I need to do my tax return" and "add clear the gutters to my to-do
+list" go on the **To-do** list (`add_todo`), each at a priority:
+
+- **High** when you say so: urgent, important, high priority, as soon as possible.
+- **Low** for low priority, no rush, whenever, at some point.
+- **Medium** otherwise. "Fix the bike urgently and clean the car whenever" is two to-dos, high and
+  low.
+- The reply names each one with its priority, *Added Fix the bike (high) to To-do*, as a
+  notification with **Undo** on the phone, so a misheard priority is easy to catch. Change a
+  priority in the app by tapping its chip.
+- A to-do the list already has keeps its priority, and the reply says it was already there.
+- A task said with a day or a time ("ring the council on Monday at 10") is an **appointment**,
+  not a to-do. Something to buy is **shopping**: "buy a present for Ada" goes on the shopping
+  list, "sort out Ada's present" on the to-do list.
 
 ### Appointments
 

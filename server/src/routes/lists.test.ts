@@ -102,6 +102,31 @@ describe("lists routes", () => {
     expect((await request(app).get(`/api/lists/${main.id}`)).body.items).toEqual([]);
   });
 
+  it("serves the one to-do list, takes priorities on it, and refuses a second", async () => {
+    const app = setup();
+    const lists = await request(app).get("/api/lists?kind=todo").expect(200);
+    expect(lists.body).toEqual([expect.objectContaining({ name: "To-do", kind: "todo", isDefault: true })]);
+    const id = lists.body[0].id;
+
+    await request(app).post("/api/lists").send({ kind: "todo", name: "Chores" }).expect(400);
+
+    const loft = await request(app).post(`/api/lists/${id}/items`).send({ text: "Sort the loft" }).expect(201);
+    expect(loft.body.priority).toBe("medium");
+    await request(app).post(`/api/lists/${id}/items`).send({ text: "Fix the bike", priority: "low" }).expect(201);
+    await request(app).post(`/api/lists/${id}/items`).send({ text: "Tax", priority: "urgent" }).expect(400);
+
+    const changed = await request(app)
+      .patch(`/api/lists/${id}/items/${loft.body.id}`)
+      .send({ priority: "high" })
+      .expect(200);
+    expect(changed.body.priority).toBe("high");
+    await request(app).patch(`/api/lists/${id}/items/${loft.body.id}`).send({}).expect(400);
+    await request(app).patch(`/api/lists/${id}/items/9999`).send({ priority: "low" }).expect(404);
+
+    const list = await request(app).get(`/api/lists/${id}`);
+    expect(list.body.items.map((i: { text: string }) => i.text)).toEqual(["Sort the loft", "Fix the bike"]);
+  });
+
   it("400s on a non-numeric id", async () => {
     const app = setup();
     await request(app).get("/api/lists/abc").expect(400);

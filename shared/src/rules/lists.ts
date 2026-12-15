@@ -3,7 +3,23 @@
  * query layer. Both load the raw list and item rows their own way, then hand them here, so the
  * lists screen and a list's page can't come out in a different order on either side.
  */
-import type { ListDTO, ListItemDTO, ListKind, ListLocation, ListSummaryDTO } from "../lists.js";
+import {
+  DEFAULT_LIST_ITEM_PRIORITY,
+  LIST_ITEM_PRIORITIES,
+  LIST_KIND_CONFIG,
+  type ListDTO,
+  type ListItemDTO,
+  type ListItemPriority,
+  type ListKind,
+  type ListLocation,
+  type ListSummaryDTO,
+} from "../lists.js";
+
+/**
+ * An item as either side stores it. `priority` is optional because a device's replica can hold
+ * items synced before the column existed; those read as the default.
+ */
+export type ListItemRow = Omit<ListItemDTO, "priority"> & { priority?: ListItemPriority | null };
 
 /** The stored fields of a list, as both the server row and the synced replica carry them. */
 export interface ListRow {
@@ -42,6 +58,28 @@ export function compareListItems(a: ListItemDTO, b: ListItemDTO): number {
   return a.id - b.id;
 }
 
+/** Most urgent first, then oldest first within a priority, for a `hasPriority` kind. */
+export function compareListItemsByPriority(a: ListItemDTO, b: ListItemDTO): number {
+  const rank = LIST_ITEM_PRIORITIES.indexOf(a.priority) - LIST_ITEM_PRIORITIES.indexOf(b.priority);
+  return rank !== 0 ? rank : compareListItems(a, b);
+}
+
+/** The order a kind's list shows its items in. */
+export function listItemOrder(kind: ListKind): (a: ListItemDTO, b: ListItemDTO) => number {
+  return LIST_KIND_CONFIG[kind].hasPriority ? compareListItemsByPriority : compareListItems;
+}
+
+/** A stored item as the DTO both sides return, with the default filled in for an old row. */
+export function toListItemDTO(i: ListItemRow): ListItemDTO {
+  return {
+    id: i.id,
+    listId: i.listId,
+    text: i.text,
+    priority: i.priority ?? DEFAULT_LIST_ITEM_PRIORITY,
+    createdAt: i.createdAt,
+  };
+}
+
 function toSummary(list: ListRow, itemCount: number): ListSummaryDTO {
   return {
     id: list.id,
@@ -70,10 +108,10 @@ export function summariseLists(
 }
 
 /** One list's page. `items` may hold other lists' items; only this list's are kept. */
-export function assembleList(list: ListRow, items: readonly ListItemDTO[]): ListDTO {
+export function assembleList(list: ListRow, items: readonly ListItemRow[]): ListDTO {
   const own = items
     .filter((i) => i.listId === list.id)
-    .map((i) => ({ id: i.id, listId: i.listId, text: i.text, createdAt: i.createdAt }))
-    .sort(compareListItems);
+    .map(toListItemDTO)
+    .sort(listItemOrder(list.kind));
   return { ...toSummary(list, own.length), items: own };
 }

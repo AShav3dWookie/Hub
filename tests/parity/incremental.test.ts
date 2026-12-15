@@ -12,6 +12,7 @@ import {
   listLists,
   setListLocation,
   updateList,
+  updateListItem,
 } from "../../server/src/services/listService.js";
 import * as local from "../../client/src/local/queries.js";
 import {
@@ -127,5 +128,16 @@ describe("server and offline client parity after an incremental sync", () => {
       expect(local.getList(session.snap, list.id)).toEqual(getList(fx.db, list.id));
     }
     expect(session.snap.listItems.some((i) => i.listId === doomed.id)).toBe(false);
+  });
+
+  it("agrees on the to-do order after a priority change and a new item", () => {
+    const todo = listLists(fx.db, "todo")[0];
+    const last = getList(fx.db, todo.id).items.at(-1)!;
+    updateListItem(fx.db, todo.id, last.id, { priority: "high" });
+    addListItem(fx.db, todo.id, { text: "Renew passport", priority: "low" });
+    session.sync();
+
+    expect(local.getList(session.snap, todo.id)).toEqual(getList(fx.db, todo.id));
+    expect(local.getList(session.snap, todo.id).items[0].priority).toBe("high");
   });
 });

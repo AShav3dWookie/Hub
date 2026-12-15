@@ -2,6 +2,8 @@ import { and, eq, lt } from "drizzle-orm";
 import {
   HOUR_BEFORE,
   NOTIFICATION_SLOTS,
+  TODO_NOTIFICATION_ACTIONS,
+  TODO_SLOT,
   appointmentsStartingSoon,
   itemsOccurringOn,
   summariseNotification,
@@ -16,6 +18,7 @@ import type { PushSender } from "../lib/webPush.js";
 import { selectImportantDateRows } from "./importantDatesService.js";
 import { selectEventRows } from "./upcomingEventsService.js";
 import { listSubscriptions, sendToDevices } from "./pushSubscriptionsService.js";
+import { todayPick } from "./todoPickService.js";
 import { writeLog, writeLogOnce } from "./serverLogService.js";
 
 /** A reminder no device accepts is retried every minute; it is logged once an hour. */
@@ -44,8 +47,9 @@ function logReminder(
 
 /**
  * Reminder notifications for upcoming dates: 9pm the evening before, 9am on the day, and 9am a
- * week before a birthday (`NOTIFICATION_SLOTS` in `@logger/shared`); and an hour before a timed
- * appointment (`HOUR_BEFORE`), which then skips the 9am one.
+ * week before a birthday (`NOTIFICATION_SLOTS` in `@logger/shared`); an hour before a timed
+ * appointment (`HOUR_BEFORE`), which then skips the 9am one; and at 8am the day's one thing to
+ * do from the to-do list (`TODO_SLOT`).
  *
  * The scheduler has no timetable of its own. Every tick asks "which slots are open right now?",
  * and sends whatever those slots cover that `notification_deliveries` says hasn't been announced.
@@ -85,6 +89,7 @@ export async function runNotificationTick(
 
   const eventRows = selectEventRows(db);
   let notifications = await remindStartingSoon(db, now, dateISO, minutes, eventRows, devices, send);
+  notifications += await remindTodo(db, now, dateISO, minutes, devices, send);
   if (open.length === 0) return { notifications };
 
   const noteRows = selectImportantDateRows(db);
@@ -195,6 +200,43 @@ async function remindStartingSoon(
   const sentAt = now.toISOString();
   db.insert(notificationDeliveries)
     .values(due.map(({ dateISO: on, item }) => ({ slot: HOUR_BEFORE.slot, firedOn: on, itemKey: item.key, sentAt })))
+    .onConflictDoNothing()
+    .run();
+  return 1;
+}
+
+/**
+ * The morning's one thing to do (`TODO_SLOT`, todoPickService), once a day. Recorded as "a todo
+ * went out today" rather than per item, so the rest of the list never follows it. Nothing is sent
+ * for an empty list or a day already done, and a send no device accepted is retried — with the
+ * same item, since the pick is recorded — until the slot closes. Returns 0 or 1.
+ */
+async function remindTodo(
+  db: AppDb,
+  now: Date,
+  dateISO: string,
+  minutes: number,
+  devices: ReturnType<typeof listSubscriptions>,
+  send: PushSender,
+): Promise<number> {
+  if (minutes < TODO_SLOT.startMinute || minutes >= TODO_SLOT.endMinute) return 0;
+  if (announced(db, TODO_SLOT.slot, dateISO).size > 0) return 0;
+  const { item } = todayPick(db, dateISO);
+  if (!item) return 0;
+
+  const message = { title: TODO_SLOT.heading, body: item.text };
+  const accepted = await sendToDevices(
+    db,
+    devices,
+    { ...message, url: "/todo", tag: `${TODO_SLOT.slot}/${dateISO}`, actions: TODO_NOTIFICATION_ACTIONS, todoItemId: item.id },
+    Math.max(60, (TODO_SLOT.endMinute - minutes) * 60),
+    send,
+  );
+  logReminder(db, now, message, accepted, devices.length);
+  if (accepted === 0) return 0;
+
+  db.insert(notificationDeliveries)
+    .values({ slot: TODO_SLOT.slot, firedOn: dateISO, itemKey: `listItem:${item.id}`, sentAt: now.toISOString() })
     .onConflictDoNothing()
     .run();
   return 1;

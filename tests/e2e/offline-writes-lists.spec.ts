@@ -102,7 +102,8 @@ test("offline: create a list, fill it, rename it and make it main before it ever
   );
   const list = feed.lists.find((l) => l.name === `Aldi Bangor ${tag}`)!;
   expect(list.isDefault).toBe(true);
-  expect(feed.lists.filter((l) => l.isDefault)).toHaveLength(1);
+  // One main list per kind: the to-do kind keeps its own.
+  expect(feed.lists.filter((l) => l.isDefault && l.kind === "shopping")).toHaveLength(1);
   expect(feed.listItems.filter((i) => i.listId === list.id).map((i) => i.text)).toEqual([
     "Apples",
     "Pasta",

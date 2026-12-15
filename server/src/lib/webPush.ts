@@ -23,6 +23,10 @@ export interface PushPayload {
   url: string;
   /** Notifications sharing a tag replace each other on the device. */
   tag: string;
+  /** Buttons on the notification (Android Chrome shows them; iOS doesn't, and a tap opens `url`). */
+  actions?: readonly { action: string; title: string }[];
+  /** The morning to-do's item, which its Done / Skip buttons act on. */
+  todoItemId?: number;
 }
 
 /**

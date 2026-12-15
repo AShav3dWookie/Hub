@@ -17,6 +17,9 @@ services:
       - TRUST_PROXY=${TRUST_PROXY:-}
       - COOKIE_SECURE=${COOKIE_SECURE:-}
       - SESSION_MAX_AGE_DAYS=${SESSION_MAX_AGE_DAYS:-}
+      # Reminder times (docs/configuration.md). Set it to a zone where it's 8–11am now to try the
+      # morning to-do without waiting for 8am.
+      - NOTIFY_TIMEZONE=${NOTIFY_TIMEZONE:-}
       # Voice commands (docs/voice.md). Without a key every voice command is refused.
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - VOICE_MODEL=${VOICE_MODEL:-}

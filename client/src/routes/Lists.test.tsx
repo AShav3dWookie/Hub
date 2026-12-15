@@ -5,7 +5,7 @@ import { Routes, Route } from "react-router-dom";
 import { renderWithProviders } from "../test/renderWithProviders.js";
 import { makeList, makeListItem, resetFixtureCounters, seedLocalDb } from "../test/seedLocalDb.js";
 import { pendingOutbox } from "../local/outbox.js";
-import { Shopping } from "./Shopping.js";
+import { ListsScreen } from "./Lists.js";
 
 vi.mock("../api/afterMutation.js", () => ({
   refreshAfterMutation: (qc: { invalidateQueries: () => unknown }) => {
@@ -17,7 +17,7 @@ vi.mock("../api/afterMutation.js", () => ({
 function render() {
   return renderWithProviders(
     <Routes>
-      <Route path="/shopping" element={<Shopping />} />
+      <Route path="/shopping" element={<ListsScreen kind="shopping" />} />
     </Routes>,
     { route: "/shopping" },
   );

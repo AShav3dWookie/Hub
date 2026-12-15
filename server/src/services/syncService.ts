@@ -132,6 +132,7 @@ function toListItemSyncDTO(r: ListItemRow): ListItemSyncDTO {
     listId: r.listId,
     text: r.text,
     normalizedText: r.normalizedText,
+    priority: r.priority,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     rowSeq: r.rowSeq,

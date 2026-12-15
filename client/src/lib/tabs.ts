@@ -5,8 +5,10 @@ import {
   CalendarDays,
   Images,
   ShoppingCart,
+  ListTodo,
   type LucideIcon,
 } from "lucide-react";
+import { LIST_KIND_CONFIG } from "@logger/shared";
 
 export interface Tab {
   to: string;
@@ -37,9 +39,12 @@ export const TABS: Tab[] = [
 /**
  * The second row, revealed by swiping the bar up (or tapping its handle). Same five-column
  * grid as the first, so a sixth destination never squeezes the five above it. Not `end`, so a
- * list's own page keeps Shopping lit.
+ * list's own page keeps its kind lit. One per list kind, at the kind's path.
  */
-export const MORE_TABS: Tab[] = [{ to: "/shopping", icon: ShoppingCart, label: "Shopping" }];
+export const MORE_TABS: Tab[] = [
+  { to: LIST_KIND_CONFIG.shopping.path, icon: ShoppingCart, label: LIST_KIND_CONFIG.shopping.label },
+  { to: LIST_KIND_CONFIG.todo.path, icon: ListTodo, label: LIST_KIND_CONFIG.todo.label },
+];
 
 /** The paths above — a screen at one of these is a tab root, and has nothing to go back to. */
 export const TAB_PATHS = [...TABS, ...MORE_TABS].map((tab) => tab.to);

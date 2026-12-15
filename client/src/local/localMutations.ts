@@ -1,5 +1,8 @@
 import {
+  DEFAULT_LIST_ITEM_PRIORITY,
+  LIST_KIND_CONFIG,
   normalizeTitle,
+  type ListItemPriority,
   type CreateAlbumRequest,
   type CreateEntityNoteRequest,
   type CreateEntityRequest,
@@ -58,7 +61,8 @@ export type LocalMutation =
   | { type: "list.create"; input: CreateListRequest }
   | { type: "list.update"; input: UpdateListRequest & { listId: number } }
   | { type: "list.delete"; input: { listId: number } }
-  | { type: "listItem.create"; input: { listId: number; text: string } }
+  | { type: "listItem.create"; input: { listId: number; text: string; priority?: ListItemPriority } }
+  | { type: "listItem.update"; input: { listId: number; itemId: number; priority: ListItemPriority } }
   | { type: "listItem.delete"; input: { listId: number; itemId: number } };
 
 /**
@@ -748,6 +752,9 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
 
       case "list.create": {
         const kind = m.input.kind ?? "shopping";
+        if (!LIST_KIND_CONFIG[kind].multipleLists) {
+          throw new LocalValidationError(`There is only one ${LIST_KIND_CONFIG[kind].label} list`);
+        }
         const name = m.input.name.trim();
         await assertListNameFree(kind, name);
         const id = await mintTempId();
@@ -883,6 +890,11 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
         );
         if (existing) return existing;
 
+        // The server ignores a priority on a kind without them; store what it will.
+        const list = await lists.get(listId);
+        const priority =
+          (list && !LIST_KIND_CONFIG[list.kind].hasPriority ? undefined : m.input.priority) ??
+          DEFAULT_LIST_ITEM_PRIORITY;
         const id = await mintTempId();
         const row: LocalListItem = {
           id,
@@ -891,6 +903,7 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
           listId,
           text,
           normalizedText,
+          priority,
           createdAt: now,
           updatedAt: now,
           _localDirty: true,
@@ -899,10 +912,46 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
         await enqueue({
           type: "listItem.create",
           tempId: id,
-          payload: { listId, text },
+          payload: { listId, text, priority },
           affects: [{ store: "listItems", id }],
         });
         return row;
+      }
+
+      case "listItem.update": {
+        const { listId, itemId, priority } = m.input;
+        const list = await lists.get(listId);
+        if (list && !LIST_KIND_CONFIG[list.kind].hasPriority) {
+          throw new LocalValidationError(`${LIST_KIND_CONFIG[list.kind].label} items have no priority`);
+        }
+        const row = await listItems.get(itemId);
+        if (row) {
+          Object.assign(row, { priority, updatedAt: now, _localDirty: true });
+          await listItems.put(row);
+        }
+
+        // An item the server hasn't seen yet just gets created with the new priority.
+        const create = itemId < 0 ? await pendingCreateFor(itemId) : undefined;
+        if (create) {
+          await collapseIntoCreate(create, { priority });
+          return row ?? { id: itemId };
+        }
+        // Tapping through priorities queues one change, not one per tap.
+        const prior = (await pending()).find(
+          (r) => r.type === "listItem.update" && (r.payload as { itemId: number }).itemId === itemId,
+        );
+        if (prior) {
+          prior.payload = { ...(prior.payload as Record<string, unknown>), priority };
+          await outbox.put(prior);
+        } else {
+          await enqueue({
+            type: "listItem.update",
+            payload: { listId, itemId, priority },
+            baseVersion: row?.version || undefined,
+            affects: [{ store: "listItems", id: itemId }],
+          });
+        }
+        return row ?? { id: itemId };
       }
 
       case "listItem.delete": {

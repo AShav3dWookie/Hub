@@ -15,6 +15,14 @@ export class NotFoundError extends AppError {
   }
 }
 
+/** The request was about a state that has since moved on, e.g. a Done tapped on yesterday's pick. */
+export class ConflictError extends AppError {
+  constructor(message = "Conflict") {
+    super(409, message);
+    this.name = "ConflictError";
+  }
+}
+
 export class BadRequestError extends AppError {
   constructor(message = "Bad request") {
     super(400, message);

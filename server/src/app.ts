@@ -17,6 +17,7 @@ import { createGalleryRouter } from "./routes/gallery.js";
 import { createAlbumsRouter } from "./routes/albums.js";
 import { createSyncRouter } from "./routes/sync.js";
 import { createListsRouter } from "./routes/lists.js";
+import { createTodoRouter } from "./routes/todo.js";
 import { createDeviceTokensRouter } from "./routes/deviceTokens.js";
 import { createVoiceRouter } from "./routes/voice.js";
 import { createDeviceRouter } from "./routes/device.js";
@@ -91,6 +92,7 @@ export function createApp(
   app.use("/api/gallery", requireAuth, createGalleryRouter(db, photosDir));
   app.use("/api/albums", requireAuth, createAlbumsRouter(db, photosDir));
   app.use("/api/lists", requireAuth, createListsRouter(db));
+  app.use("/api/todo", requireAuth, createTodoRouter(db));
   app.use("/api/device-tokens", requireAuth, createDeviceTokensRouter(db));
   // A device token or a session: the companion app's widget calls this, not a browser.
   app.use("/api/voice", requireDeviceOrSession(db), createVoiceRouter(db, voiceParser));

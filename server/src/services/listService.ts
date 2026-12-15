@@ -2,7 +2,14 @@ import { and, eq, ne } from "drizzle-orm";
 import type { AppDb } from "../db/client.js";
 import { listItems, lists } from "../db/schema.js";
 import { BadRequestError, NotFoundError } from "../lib/errors.js";
-import { assembleList, normalizeTitle, summariseLists } from "@logger/shared";
+import {
+  DEFAULT_LIST_ITEM_PRIORITY,
+  LIST_KIND_CONFIG,
+  assembleList,
+  normalizeTitle,
+  summariseLists,
+  toListItemDTO,
+} from "@logger/shared";
 import type {
   CreateListItemRequest,
   CreateListRequest,
@@ -11,17 +18,15 @@ import type {
   ListKind,
   ListLocation,
   ListSummaryDTO,
+  UpdateListItemRequest,
   UpdateListRequest,
 } from "@logger/shared";
 
 type ListRowDb = typeof lists.$inferSelect;
-type ItemRowDb = typeof listItems.$inferSelect;
 
 const nowIso = () => new Date().toISOString();
 
-function toItemDTO(r: ItemRowDb): ListItemDTO {
-  return { id: r.id, listId: r.listId, text: r.text, createdAt: r.createdAt };
-}
+const toItemDTO = toListItemDTO;
 
 function getListRow(db: AppDb, id: number): ListRowDb {
   const row = db.select().from(lists).where(eq(lists.id, id)).get();
@@ -65,6 +70,9 @@ export function getList(db: AppDb, id: number): ListDTO {
 
 export function createList(db: AppDb, input: CreateListRequest): ListDTO {
   const kind = input.kind ?? "shopping";
+  if (!LIST_KIND_CONFIG[kind].multipleLists) {
+    throw new BadRequestError(`There is only one ${LIST_KIND_CONFIG[kind].label} list`);
+  }
   const name = input.name.trim();
   const normalizedName = normalizeTitle(name);
   assertNameFree(db, kind, normalizedName);
@@ -148,7 +156,8 @@ export function deleteList(db: AppDb, id: number): void {
  * already has it, so the existing item comes back and nothing is written.
  */
 export function addListItem(db: AppDb, listId: number, input: CreateListItemRequest): ListItemDTO {
-  getListRow(db, listId);
+  const list = getListRow(db, listId);
+  const priority = (LIST_KIND_CONFIG[list.kind].hasPriority && input.priority) || DEFAULT_LIST_ITEM_PRIORITY;
   const text = input.text.trim();
   const normalizedText = normalizeTitle(text);
   const existing = db
@@ -161,7 +170,34 @@ export function addListItem(db: AppDb, listId: number, input: CreateListItemRequ
   const now = nowIso();
   const row = db
     .insert(listItems)
-    .values({ listId, text, normalizedText, createdAt: now, updatedAt: now })
+    .values({ listId, text, normalizedText, priority, createdAt: now, updatedAt: now })
+    .returning()
+    .get();
+  return toItemDTO(row);
+}
+
+/** Change an item's priority. Refused on a kind without priorities, where it would mean nothing. */
+export function updateListItem(
+  db: AppDb,
+  listId: number,
+  itemId: number,
+  input: UpdateListItemRequest,
+): ListItemDTO {
+  const list = getListRow(db, listId);
+  if (!LIST_KIND_CONFIG[list.kind].hasPriority) {
+    throw new BadRequestError(`${LIST_KIND_CONFIG[list.kind].label} items have no priority`);
+  }
+  const existing = db
+    .select()
+    .from(listItems)
+    .where(and(eq(listItems.id, itemId), eq(listItems.listId, listId)))
+    .get();
+  if (!existing) throw new NotFoundError(`Item ${itemId} not found on list ${listId}`);
+  if (existing.priority === input.priority) return toItemDTO(existing);
+  const row = db
+    .update(listItems)
+    .set({ priority: input.priority, updatedAt: nowIso() })
+    .where(eq(listItems.id, itemId))
     .returning()
     .get();
   return toItemDTO(row);

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { AppDb } from "../db/client.js";
-import { albums, entityNotes, lists, logs, syncAppliedMutations } from "../db/schema.js";
+import { albums, entityNotes, listItems, lists, logs, syncAppliedMutations } from "../db/schema.js";
 import { AppError, BadRequestError, NotFoundError } from "../lib/errors.js";
 import { mutationPayloadSchemas, type ParsedMutationEnvelope } from "../lib/syncValidation.js";
 import { findOrCreateEntity } from "./entityService.js";
@@ -21,6 +21,7 @@ import {
   updateList,
   deleteList,
   addListItem,
+  updateListItem,
   deleteListItem,
 } from "./listService.js";
 import type { MutationResult, MutationType } from "@logger/shared";
@@ -120,9 +121,10 @@ function rewriteNegIds(
     case "listItem.create":
       p.listId = resolve(p.listId, idMap, `${type}.listId`);
       break;
+    case "listItem.update":
     case "listItem.delete":
-      p.listId = resolve(p.listId, idMap, "listItem.delete.listId");
-      p.itemId = resolve(p.itemId, idMap, "listItem.delete.itemId");
+      p.listId = resolve(p.listId, idMap, `${type}.listId`);
+      p.itemId = resolve(p.itemId, idMap, `${type}.itemId`);
       break;
     case "entity.create":
     case "list.create":
@@ -131,7 +133,7 @@ function rewriteNegIds(
   return p;
 }
 
-type VersionedTable = typeof logs | typeof albums | typeof entityNotes | typeof lists;
+type VersionedTable = typeof logs | typeof albums | typeof entityNotes | typeof lists | typeof listItems;
 
 /** A dispatch outcome before the mutation id is attached. */
 type Outcome = Omit<MutationResult, "mutationId">;
@@ -329,6 +331,15 @@ function dispatchOne(
       const item = addListItem(db, p.listId, p);
       if (env.tempId != null) idMap.set(env.tempId, item.id);
       return mapResult(item.id);
+    }
+    case "listItem.update": {
+      const p = mutationPayloadSchemas["listItem.update"].parse(raw);
+      return {
+        ...base,
+        ...applyVersionedUpdate(db, listItems, p.itemId, env.baseVersion, () =>
+          updateListItem(db, p.listId, p.itemId, p),
+        ),
+      };
     }
     case "listItem.delete": {
       const p = mutationPayloadSchemas["listItem.delete"].parse(raw);

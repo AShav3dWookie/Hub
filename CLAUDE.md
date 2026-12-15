@@ -93,6 +93,28 @@ older client can't wipe one), and same-day items order untimed-first via `compar
 just hidden in the UI. `categories.test.ts` asserts every category has a config and metadata entry,
 so adding one without wiring it up fails the suite.
 
+### Lists: one model, several kinds
+
+Shopping and the to-do list share `lists` / `list_items`, sync, the offline replica and the screens.
+`LIST_KINDS` and `LIST_KIND_CONFIG` (`shared/src/lists.ts`) declare what differs per kind:
+- `multipleLists`: the to-do kind has only its main list; the server and the local mutations refuse
+  a second one.
+- `hasPriority`: items carry `list_items.priority` (high / medium / low, default medium) and sort
+  most urgent first (`listItemOrder`).
+- `hasShops`: lists can be tagged to a shop's location.
+- `path`, `label`, `mainListName`.
+
+Branch on those flags, never on `kind === "todo"`; letting the to-do kind have several lists is meant
+to be a flag flip plus its UI. Every kind has exactly one main list, seeded by a migration (0012
+shopping, 0018 to-do), so a new kind needs a seed too. `ListItemSyncDTO.priority` is optional on
+the wire because replicas hold items synced before it existed; `toListItemDTO` reads a missing one
+as medium.
+
+On the client, `App.tsx` mounts `ListsScreen` / `ListPage` (`routes/Lists.tsx`, `routes/ListPage.tsx`)
+at every kind's `path`, and each kind gets a tab in `MORE_TABS`. A single-list kind's path renders
+its main list directly. A list opened under another kind's path redirects to its own page. Migration
+0018 made the to-do list id 2, so the seed's Sainsbury's list is id 3.
+
 ### Shared business rules
 
 `shared/src/rules/*` holds every filtering, ordering, windowing and paging decision the app makes:
@@ -197,6 +219,14 @@ and when, and it reuses the widget's own qualification rules (`nextAnnualOccurre
   **appointment's** date, not the tick's, so a window spanning midnight still sends once.
   `isPlannedAhead` counts a timed log as a plan if created before its start (UTC `createdAt` vs
   local time, so up to the zone's offset out near the start).
+- 8am "Today's one thing" (`TODO_SLOT`, `remindTodo`): **one** to-do a day, with Done / Skip
+  buttons. Its dedup is "any `todo` delivery today", not per item, or the rest of the list would
+  follow as unannounced. The pick is `pickTodo` (`shared/src/rules/todo.ts`: most urgent tier,
+  then a hash of date + skip count) via `todoPickService`, which records it in the server-only
+  `todo_picks` table so the notification, the To-do screen's Today card and a retry all agree.
+  Today's pick whose item no longer exists means done. `/api/todo/today` (+ `/done`, `/skip`,
+  409 on a stale item) serves the card and the service worker's buttons
+  (`client/src/sw/todoActions.ts`), which open `/todo` on any failure.
 
 `server/src/services/notificationScheduler.ts` `runNotificationTick(db, now, { timeZone, send })`
 has no timetable of its own.
@@ -235,10 +265,12 @@ and a real sender lazily on first use.
 
 `POST /api/voice { text }` turns a spoken command into one **action**; `docs/voice.md` is the
 guide. Actions are code in `server/src/voice/` (`VOICE_ACTIONS` in `actions.ts`, one module
-each: name, zod input, `run`): `add_to_list`, `create_log` (every loggable category, fields from
-`CATEGORY_FIELDS`), `add_important_date`, and `not_supported` (the model must always call one, so
-questions get a 422 rather than landing on a list). The context gives the model today, the next
-35 days by weekday, the lists and the people; voice never creates a list or a person; *when and how* each is used is plain English in
+each: name, zod input, `run`): `add_to_list`, `add_todo` (both through `voice/listItems.ts`'s
+`addSaidItems`, so a list action is only its input and reply), `create_log` (every loggable
+category, fields from `CATEGORY_FIELDS`), `add_important_date`, and `not_supported` (the model
+must always call one, so questions get a 422 rather than landing on a list). The context gives
+the model today, the next 35 days by weekday, the shopping `lists`, the `todoLists` and the
+people; voice never creates a list or a person; *when and how* each is used is plain English in
 `server/src/voice/rules.md`, which goes into the system prompt and is copied into `dist/` by the
 server's build script. Teaching voice a new phrasing is a rules edit plus phrase-table lines; a
 new kind of write is a new action module. The response is discriminated by `action`.

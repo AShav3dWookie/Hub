@@ -1,6 +1,6 @@
 import type { Category } from "./categories.js";
 import type { NoteCategory } from "./notes.js";
-import type { ListKind } from "./lists.js";
+import type { ListItemPriority, ListKind } from "./lists.js";
 
 /**
  * The delta-sync change-feed contract (`GET /api/sync/changes`).
@@ -128,6 +128,11 @@ export interface ListItemSyncDTO extends SyncMeta {
   listId: number;
   text: string;
   normalizedText: string;
+  /**
+   * Optional on the wire type because a replica written before priorities existed holds rows
+   * without it; read it as `priority ?? DEFAULT_LIST_ITEM_PRIORITY`.
+   */
+  priority?: ListItemPriority;
   createdAt: string;
   updatedAt: string;
 }
@@ -167,6 +172,7 @@ export type MutationType =
   | "list.update"
   | "list.delete"
   | "listItem.create"
+  | "listItem.update"
   | "listItem.delete";
 
 /**

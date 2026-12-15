@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import type {
   Category,
   DeviceTokenScope,
+  ListItemPriority,
   ListKind,
   NotificationSlot,
   ServerLogLevel,
@@ -204,9 +205,9 @@ export const entityNotes = sqliteTable(
 );
 
 /**
- * General-purpose lists (shopping is the only kind so far). Unique by normalized name within a
- * kind, so a spoken list name can never match two lists; the partial unique index allows
- * exactly one default ("main") list per kind. Migration 0012 seeds the main shopping list.
+ * General-purpose lists, of each kind in LIST_KINDS. Unique by normalized name within a kind, so
+ * a spoken list name can never match two lists; the partial unique index allows exactly one
+ * default ("main") list per kind. Migration 0012 seeds the main shopping list, 0018 the to-do.
  */
 export const lists = sqliteTable(
   "lists",
@@ -244,6 +245,8 @@ export const listItems = sqliteTable(
       .references(() => lists.id, { onDelete: "cascade" }),
     text: text("text").notNull(),
     normalizedText: text("normalized_text").notNull(),
+    // Every kind stores one; only a kind with `hasPriority` (LIST_KIND_CONFIG) shows or sets it.
+    priority: text("priority").$type<ListItemPriority>().notNull().default("medium"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
     ...syncColumns,
@@ -388,6 +391,26 @@ export const notificationDeliveries = sqliteTable(
       table.firedOn,
       table.itemKey,
     ),
+  }),
+);
+
+/**
+ * The day's one thing to do (`todoPickService`, `pickTodo`): what was picked on each local date
+ * and what was skipped. Today's pick is the latest `picked` row; its item being gone means it was
+ * done. Server-only and not synced, like `notification_deliveries`; no foreign key, because the
+ * point of a pick is that its item gets ticked off. Pruned after 30 days.
+ */
+export const todoPicks = sqliteTable(
+  "todo_picks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    firedOn: text("fired_on").notNull(),
+    itemId: integer("item_id").notNull(),
+    outcome: text("outcome").$type<"picked" | "skipped">().notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (table) => ({
+    dayItemIdx: uniqueIndex("todo_picks_fired_on_item_id_idx").on(table.firedOn, table.itemId),
   }),
 );
 

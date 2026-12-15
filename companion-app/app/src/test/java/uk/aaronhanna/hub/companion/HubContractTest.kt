@@ -73,6 +73,25 @@ class HubContractTest {
     }
 
     @Test
+    fun `a spoken to-do lands on the hub's to-do list at medium priority, and undo takes it back`() {
+        requireHub()
+        val task = "Contract task ${System.currentTimeMillis()}"
+        val reply = (client.sendVoice("add $task to my to-do list") as HubResult.Ok).value
+
+        assertEquals("add_todo", reply.action)
+        assertTrue(reply.message.contains(task))
+
+        val todo = JSONArray(http("GET", "/api/lists?kind=todo")).getJSONObject(0).getInt("id")
+        fun mine() = JSONObject(http("GET", "/api/lists/$todo")).getJSONArray("items").let { items ->
+            (0 until items.length()).map { items.getJSONObject(it) }.filter { it.getString("text") == task }
+        }
+        assertEquals(listOf("medium"), mine().map { it.getString("priority") })
+
+        assertEquals(HubResult.Ok(Unit), client.undoVoice(reply.commandId!!))
+        assertEquals(emptyList<JSONObject>(), mine())
+    }
+
+    @Test
     fun `undo takes a voice command back off the hub, and a repeat is harmless`() {
         requireHub()
         val item = "Contract undo ${System.currentTimeMillis()}"
