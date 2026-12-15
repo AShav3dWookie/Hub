@@ -60,3 +60,31 @@ test("a device adds to a list by voice, and stops working once removed", async (
   await expect(devices(page).getByText(name)).toHaveCount(0);
   expect((await say("add eggs")).status()).toBe(401);
 });
+
+test("a device adds a to-do by voice, and it shows on the To-do screen at medium", async ({ page }) => {
+  await gotoHome(page);
+  const tag = Date.now().toString(36);
+  const token = await addDevice(page, `E2E to-do phone ${tag}`);
+
+  const res = await page.request.post("/api/voice", {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { text: `add sort the shed ${tag} to my to-do list` },
+  });
+  expect(res.status()).toBe(200);
+  const body = (await res.json()) as {
+    action: string;
+    list: { name: string };
+    added: { text: string; priority: string }[];
+    message: string;
+  };
+  expect(body.action).toBe("add_todo");
+  expect(body.list.name).toBe("To-do");
+  expect(body.added).toEqual([{ text: `Sort the shed ${tag}`, priority: "medium" }]);
+  expect(body.message).toBe(`Added Sort the shed ${tag} (medium) to To-do`);
+
+  await syncFromSettings(page);
+  await page.goto("/todo");
+  await expect(
+    page.getByRole("button", { name: `Sort the shed ${tag}: Medium priority. Tap to change` }),
+  ).toBeVisible();
+});

@@ -5,6 +5,7 @@ import type { VoiceActionName, VoiceCommandResponse, VoiceRecord } from "@logger
 import { listLists } from "../services/listService.js";
 import { addDaysISO, localTime } from "../lib/localClock.js";
 import { addToList } from "./addToList.js";
+import { addTodo } from "./addTodo.js";
 import { createLog } from "./createLog.js";
 import { notSupported } from "./notSupported.js";
 import { addImportantDate } from "./addImportantDate.js";
@@ -75,7 +76,10 @@ export interface VoiceContext {
    * "the first Tuesday" in a list than at counting days, which it got wrong in voice:check.
    */
   comingDays: string[];
+  /** The shopping lists. */
   lists: VoiceList[];
+  /** The to-do lists: only the main one today, but voice doesn't assume so. */
+  todoLists: VoiceList[];
   /** Everyone who can be tagged, so "Zo" can find Zoe. Voice never creates a person. */
   people: VoicePerson[];
 }
@@ -83,7 +87,7 @@ export interface VoiceContext {
 /** How far ahead `comingDays` runs. */
 export const COMING_DAYS = 35;
 
-export const VOICE_ACTIONS: readonly VoiceAction[] = [addToList, createLog, addImportantDate, notSupported];
+export const VOICE_ACTIONS: readonly VoiceAction[] = [addToList, addTodo, createLog, addImportantDate, notSupported];
 
 export function findVoiceAction(name: string): VoiceAction | undefined {
   return VOICE_ACTIONS.find((a) => a.name === name);
@@ -95,12 +99,16 @@ export function buildVoiceContext(db: AppDb, clock: VoiceClock): VoiceContext {
   return {
     ...describeClock(clock),
     lists: listLists(db, "shopping").map(({ id, name }) => ({ id, name })),
+    todoLists: listLists(db, "todo").map(({ id, name }) => ({ id, name })),
     people: listPeople(db),
   };
 }
 
 /** The date-and-time half of the context: no data, so voice:check builds it the same way. */
-export function describeClock({ now, timeZone }: VoiceClock): Omit<VoiceContext, "lists" | "people"> {
+export function describeClock({
+  now,
+  timeZone,
+}: VoiceClock): Omit<VoiceContext, "lists" | "todoLists" | "people"> {
   const { dateISO, minutes } = localTime(now, timeZone);
   const pad = (n: number) => String(n).padStart(2, "0");
   const weekdayOf = (iso: string) => WEEKDAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()];

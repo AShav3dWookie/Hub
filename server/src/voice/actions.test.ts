@@ -38,6 +38,13 @@ describe("voice actions", () => {
     ]);
   });
 
+  it("tells the model about the to-do lists separately, by id and name only", () => {
+    ctx = createTestDb();
+    const context = buildVoiceContext(ctx.db, { now: new Date(), timeZone: "Europe/London" });
+    expect(context.todoLists).toEqual([{ id: expect.any(Number), name: "To-do" }]);
+    expect(context.lists.map((l) => l.name)).not.toContain("To-do");
+  });
+
   it("tells the model about the shopping lists by id and name only", () => {
     ctx = createTestDb();
     const ms = createList(ctx.db, { name: "M&S – Bangor" });

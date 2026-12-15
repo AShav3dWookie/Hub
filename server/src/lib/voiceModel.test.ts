@@ -15,6 +15,7 @@ const CONTEXT = {
     { id: 1, name: "Shopping" },
     { id: 2, name: "M&S – Bangor" },
   ],
+  todoLists: [{ id: 3, name: "To-do" }],
 };
 
 /** A fake `messages.create` answering with `content` and `stop_reason`. */
