@@ -3,6 +3,33 @@
 Notable changes to Logger, newest first. Versions are the tags `npm run release` pushes, each of
 which publishes `ghcr.io/ashav3dwookie/hub` — see [docs/deployment.md](docs/deployment.md).
 
+## [1.7.0] — 2026-12-15
+
+### Added
+
+- **A to-do list**, beside Shopping in the tab bar's second row. Each item has a priority, Low,
+  Medium or High (Medium unless you pick another), and the list keeps the most urgent at the
+  top. Tap an item's priority to change it.
+- **One thing to do each morning.** At 8am a notification names one item from the to-do list,
+  chosen at random from the most urgent ones, with **Done** and **Skip** buttons. The To-do
+  screen shows the same pick under "Today's one thing" with the same buttons, which is how to
+  use it on an iPhone. See [docs/notifications.md](docs/notifications.md).
+- **To-dos by voice** from the phone: "remind me to fix the bike urgently", "I need to do my tax
+  return", "sort the loft, no rush". Urgent or important makes it High; no rush or whenever
+  makes it Low. The reply names the priority and has Undo. See [docs/voice.md](docs/voice.md).
+
+### Fixed
+
+- Booking something with no day or time ("book the MOT") is now a to-do rather than an
+  appointment with no date.
+
+### Upgrading
+
+- Database migrations add the to-do list and its priorities; they run by themselves on start.
+- No companion app update is needed: it already shows the to-do reply with Undo.
+- In the repo, the server's files now live in `deploy/` (`deploy/compose.yml`,
+  `deploy/.env.example`, `deploy/nginx.conf`). A server already set up keeps working as it is.
+
 ## [1.6.0] — 2026-11-12
 
 ### Changed
