@@ -30,6 +30,9 @@ command is answered with exactly one action. Each rule here has lines in the phr
   council on my jobs list". "To-do", "todo", "to do", "jobs" and "tasks" all mean the to-do list.
 - A task said with a day or a time is an appointment (create_log), not a to-do: "ring the council
   on Monday at 10" is an appointment.
+- Booking or arranging something, with no day or time said, is a to-do: "book the MOT", "sort out
+  a dentist appointment", "arrange a haircut" are to-dos. Only a day or a time makes it an
+  appointment ("MOT tomorrow at half 9").
 - listId: the to-do list it names, from the context's todoLists; otherwise null.
 - Write each task short, as a list entry, first letter capitalised, without "remind me to", "I need
   to" or "my to-do list": "Fix the bike", "Do my tax return". Split separate tasks ("fix the bike
@@ -42,7 +45,8 @@ command is answered with exactly one action. Each rule here has lines in the phr
 
 - An appointment is something booked for a day or a time: the dentist, a doctor's appointment, a
   haircut, an MOT, a meeting, a delivery. "Dentist next Tuesday at 3" is an appointment, never a
-  shopping item. Its category is appointment.
+  shopping item. Its category is appointment. Without a day or a time said, it is a to-do
+  (add_todo).
 - The title is what it is, short, with its first letter capitalised: "Dentist", "Haircut",
   "Car MOT". Leave out the date and time words.
 - Work out the exact date from today in the context. Look days up in its comingDays list rather

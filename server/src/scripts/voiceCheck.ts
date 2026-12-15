@@ -127,6 +127,7 @@ const PHRASES: { say: string; action: VoiceActionName; want: Record<string, unkn
   // Shopping or a to-do, and a to-do or an appointment.
   { say: "add a birthday present for ada to the shopping list", action: "add_to_list", want: { listId: null } },
   { say: "remind me to sort out ada's present", action: "add_todo", want: {} },
+  { say: "I need to sort out a dentist appointment", action: "add_todo", want: { items: [{ text: "sort out a dentist appointment" }] } },
   { say: "ring the council on monday at 10", action: "create_log", want: { category: "appointment", date: "2026-11-09", time: "10:00" } },
   { say: "what's on my to do list", action: "not_supported", want: {} },
   // The diary: appointments. Today is Monday 2 November 2026.
@@ -264,14 +265,11 @@ function normalise(action: VoiceActionName, field: string, value: unknown): unkn
 
 /** The fields that came back wrong, as "field: got … want …" lines. */
 function mismatches(action: VoiceActionName, got: Record<string, unknown>, want: Record<string, unknown>): string[] {
-  /** A wanted to-do without a priority ignores the one that came back. */
+  /** A wanted to-do without a priority ignores the one that came back. Only to-dos: people too are objects. */
+  const isTodo = (v: unknown): v is { text: string } => typeof v === "object" && v !== null && "text" in v;
   const shaped = (g: unknown, w: unknown): unknown =>
     Array.isArray(g) && Array.isArray(w)
-      ? g.map((item, i) =>
-          typeof item === "object" && item && w[i] && typeof w[i] === "object" && !("priority" in (w[i] as object))
-            ? { text: (item as { text: string }).text }
-            : item,
-        )
+      ? g.map((item, i) => (isTodo(item) && isTodo(w[i]) && !("priority" in w[i]) ? { text: item.text } : item))
       : g;
   return Object.entries(want)
     .filter(
