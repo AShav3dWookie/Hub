@@ -83,7 +83,9 @@ command is answered with exactly one action. Each rule here has lines in the phr
 - A date that comes round every year for someone: "Ada's birthday is the 3rd of March", "Zoe
   and Tom's anniversary is 12 June", "Mo started his new job on 1 September".
 - personId is the person it belongs to, matched by meaning to the context's people as for
-  create_log; null if they aren't there. For a couple, use the first person named.
+  create_log; null if they aren't there. A short form or nickname matches ("Zo" is Zoe), but a
+  different name that only looks alike does not ("Aida" is not Ada): that is someone the hub
+  doesn't know, so null. For a couple, use the first person named.
 - tag says what the date is, short and capitalised: "Birthday", "Anniversary", "New job".
 - month and day as said; year only if a year was said, otherwise null. "The 3rd" with no month
   means the month it next falls in, from today.
