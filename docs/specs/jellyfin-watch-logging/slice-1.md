@@ -220,3 +220,17 @@ Typed stubs, not wired into the app. Replace each body; keep the signatures (the
 **Deviations from the plan:** none to the public API. The stubs' signatures are kept.
 
 **Checks run:** the profile check (build, lint, typecheck:parity, test:coverage, test:parity) is green. `npm run test:e2e -- watches-api` passes on :3100. One client test (`Login.test.tsx`, "lands on the originally-requested guarded page") failed once under load during a first full coverage run and passed on rerun and in the final full check; it is unrelated to this slice.
+
+## Review responses
+
+Round 1, against `slice-1-review.md`. Frozen tests were revised (T = f51f756) and are untouched by me.
+
+- **R1 (fixed).** `watchEventSchema` now takes any string or null as a provider id (no trim, min or max); `presentExternalIds` ignores blanks, so a blank id is never mapped. `season` and `episodeCount` no longer have `min(1)`: for a movie they are accepted whatever they hold (0 included) and stored null by the service. The "season >= 1 when `tv_season`" rule isn't there yet because a `tv_season` is refused outright until slice 4; slice 4 adds it when it removes that refusal. The two revised frozen tests pass.
+- **R2 (fixed).** `docs/jellyfin.md` now ends with plan section 1's "Contract tests" subsection (as `## Contract tests`), with the slice references reworded ("slice 1/2" dropped, "Slice 4 adds ..." became "are added when those are supported"). I diffed the whole doc against section 1 again: the only differences are those rewordings, the heading levels, and the two "slice 4" rewordings made earlier.
+- **R3 (covered in my own test; frozen test left alone).** The frozen AC1.22 assertion is the test writer's. `watchService.internals.test.ts` now has "lastWatchAt is the newest watch received, not the first", driving `receiveWatch` with three explicit clocks.
+- **R4 (covered in my own test).** `watchService.internals.test.ts`: a TV-category mapping inserted directly into `entity_external_ids` is never suggested for a film with the same tmdb number.
+- **R5 (covered in my own test).** `sendWatchPrompt`'s payload is checked for `watchId` and `body` in `watchService.internals.test.ts`.
+- **R6 (covered in my own test).** The same internals test uses fake timers, advances 60 s after a failed push and asserts the sender was called once.
+
+R3 to R6 are test findings: I didn't change the frozen files, and added the missing checks in non-frozen files so they aren't lost.
+

@@ -124,3 +124,16 @@ Response **204**. Upserted on `jellyfin.seriesId` + `season`, never on the title
 `watched >= total` deletes the row, and so does a `tv_season` intake for that series and season.
 **(OP-6)** A report whose `updatedAt` is older than the stored row's is ignored (still 204). Same
 status table as `POST /api/watches`.
+
+## Contract tests
+
+- **Hub side**: `hub/server/src/routes/watches.contract.test.ts`, "the Jellyfin plugin
+  contract (docs/jellyfin.md)". Auth on, a real `jellyfin` token, the example body above. One test
+  per status-table row and per endpoint, plus unknown-field tolerance. `tv_season` and
+  `PUT /progress` cases are added when those are supported.
+- **Plugin side**: `jellyfin-hub-logger/tests/Jellyfin.Plugin.HubLogger.Tests/Contract/HubContractTests.cs`,
+  run only by `e2e/contract.sh` (local-only, like hub's `companion:contract`). It drives the
+  plugin's real `HubClient` and `Outbox` against a hub container built from `../hub`. **(OP-8)**
+  `tv_season` and progress cases are added when those are supported.
+- Both sides use the same example body: hub inline in the contract test, plugin as the golden
+  fixture `tests/Jellyfin.Plugin.HubLogger.Tests/Fixtures/watch-event.movie.json`.

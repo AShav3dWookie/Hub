@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
+import { entityExternalIds } from "../db/schema.js";
+import type { PushSender } from "../lib/webPush.js";
 import { createTestDb } from "../testUtils/testDb.js";
 import { jpegPoster, movieEvent, tempPhotosDir } from "../testUtils/watchFixtures.js";
 import {
@@ -53,6 +55,23 @@ describe("watchService edges", () => {
       expect(warnings().map((e) => e.message)).toEqual([expect.stringContaining("no device")]);
     });
 
+    it("sends the watch's id and a body for the service worker, and asks once even when the push fails", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      try {
+        const { watch } = await receive({ title: "Heat", year: 1995 });
+        upsertSubscription(ctx.db, { endpoint: "https://push.example/1", p256dh: "k", auth: "a" });
+        const send = vi.fn<PushSender>(async () => "failed");
+
+        await sendWatchPrompt(ctx.db, watch, send);
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(send).toHaveBeenCalledTimes(1);
+        expect(send.mock.calls[0][1]).toMatchObject({ watchId: watch.id, body: "Tap to rate it" });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("never throws when the sender does, and logs it as a warning", async () => {
       const { watch } = await receive();
       upsertSubscription(ctx.db, { endpoint: "https://push.example/1", p256dh: "k", auth: "a" });
@@ -63,6 +82,17 @@ describe("watchService edges", () => {
       expect(await sendWatchPrompt(ctx.db, watch, send)).toBe(0);
 
       expect(warnings().map((e) => e.message)).toEqual([expect.stringContaining("socket hang up")]);
+    });
+  });
+
+  describe("the suggested entity", () => {
+    it("never takes an external id mapped to a TV show for a film with the same number", async () => {
+      const show = findOrCreateEntity(ctx.db, "tv", "Game of Thrones");
+      ctx.db.insert(entityExternalIds).values({ entityId: show.id, category: "tv", provider: "tmdb", externalId: "1399" }).run();
+
+      const { watch } = await receive({ title: "Some Film", year: 2001, externalIds: { tmdb: "1399" } });
+
+      expect(watch.entity).toBeNull();
     });
   });
 
@@ -142,6 +172,14 @@ describe("watchService edges", () => {
   describe("health", () => {
     it("is empty with nothing received or reported", () => {
       expect(getWatchHealth(ctx.db)).toEqual({ lastWatchAt: null, reports: [] });
+    });
+
+    it("lastWatchAt is the newest watch received, not the first", async () => {
+      await receiveWatch(ctx.db, dir, movieEvent(), { now: new Date("2026-10-01T20:00:00Z") });
+      await receiveWatch(ctx.db, dir, movieEvent(), { now: new Date("2026-10-03T08:30:00Z") });
+      await receiveWatch(ctx.db, dir, movieEvent(), { now: new Date("2026-10-02T12:00:00Z") });
+
+      expect(getWatchHealth(ctx.db).lastWatchAt).toBe("2026-10-03T08:30:00.000Z");
     });
 
     it("keeps one report per token, the latest, and drops it with the token", () => {

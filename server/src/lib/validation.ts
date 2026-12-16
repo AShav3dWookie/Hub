@@ -267,7 +267,8 @@ export const updateEntityNoteSchema = z
   .superRefine(refineNoteShape);
 
 
-const providerIdSchema = z.string().trim().min(1).max(100).nullable().optional();
+/** Any string or null: a blank one is accepted and ignored later (`presentExternalIds`), never a 400. */
+const providerIdSchema = z.string().nullable().optional();
 
 /** `POST /api/watches` (docs/jellyfin.md). Unknown fields are ignored: no `.strict()`. */
 export const watchEventSchema = z.object({
@@ -278,8 +279,10 @@ export const watchEventSchema = z.object({
   backfill: z.boolean().optional().default(false),
   title: z.string().trim().min(1).max(300),
   year: z.number().int().min(1850).max(2200).nullable().optional(),
-  season: z.number().int().min(1).nullable().optional(),
-  episodeCount: z.number().int().min(1).nullable().optional(),
+  // Only a season uses these, and seasons aren't accepted yet (slice 4 adds the "season >= 1" rule
+  // with them): a movie's are ignored and stored null, whatever they hold, `0` included.
+  season: z.number().int().nullable().optional(),
+  episodeCount: z.number().int().nullable().optional(),
   runtimeMinutes: z.number().int().min(0).nullable().optional(),
   externalIds: z
     .object({ tmdb: providerIdSchema, imdb: providerIdSchema, tvdb: providerIdSchema })
