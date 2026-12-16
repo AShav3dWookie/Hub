@@ -636,3 +636,19 @@ Host ports in use: 3000 (dev), 3099 (smoke test), 3100 (e2e), 3200/3210 (pwa rig
 - `docs/design/photos.md` holds the original design brief for photos.
 - `Future_features.md` is the user's private prompt-drafting file: untracked and gitignored. Don't
   read, edit or act on it. Planned work lives in the GitHub issue tracker.
+
+## Build profile
+
+Used by the build-feature pipeline (`~/.claude/skills/build-feature`).
+
+- **Shell:** Git Bash on the host (Node 22 native), or the dev container. Not PowerShell. `npm run db:migrate` is broken natively (see Commands); tests and Docker apply migrations themselves.
+- **Build/typecheck:** `npm run build` (shared → server → client); `npm run typecheck:parity`.
+- **Check (must be green before any commit):** `npm run build && npm run lint && npm run typecheck:parity && npm run test:coverage && npm run test:parity`. That's all four suites, with coverage thresholds enforced.
+- **One test file:** `cd server && npx vitest run <path-substring>` (or `client`, or `npx vitest run --root parity`).
+- **Coverage:** per-workspace thresholds enforced by `npm run test:coverage`; never lower them.
+- **Done steps per slice:** unit and route tests plus a **functional Playwright spec** (`npm run test:e2e`, port 3100, its own seeded DB) for any visible change. The parity suite for any read or synced-field change. A layer that talks to an external service needs its real integration run before it counts as done.
+- **Costs money or touches shared infra (ask first):** `npm run voice:check` (Anthropic API); `npm run release` (publishes to GHCR → the NAS); anything on the NAS; `npm run companion:*` (drives the real phone).
+- **Architecture rules reviewers check:** CLAUDE.md "Category configuration is the single source of truth", "Shared business rules", "DTO construction / the N+1 rule", "Server layering", "Voice commands & device tokens" (scopes), "Push notifications", "The hub's log", "Client" (mobile-first, `useRefreshingMutation`, `ui.tsx` classes), "Tests" (outcomes, not transport).
+- **Git:** a multi-slice feature has one integration branch (`feat/<name>`) off main. Each slice is a sub-branch `feat/<name>-<n>` off it, merged back with `--no-ff` and pushed. Delete merged sub-branches locally and on origin. **Only the user merges the integration branch to main.**
+- **Tracking:** GitHub issues on `AShav3dWookie/Hub`: an `epic` issue with native sub-issues. Close a slice's issue manually when its sub-branch merges, with a comment on what landed.
+- **Processes to clean up:** never stop `hub-app-1` on :3000 (the user's). Kill any `node dist/index.js`, `serve.mjs` (:3100) or Playwright process a slice started; a stray process locks `test-env/logger.db`.
