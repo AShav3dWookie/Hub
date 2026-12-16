@@ -16,6 +16,8 @@ import { AlbumDetail } from "./routes/AlbumDetail.js";
 import { Calendar } from "./routes/Calendar.js";
 import { Login } from "./routes/Login.js";
 import { Settings } from "./routes/Settings.js";
+import { Watches } from "./routes/Watches.js";
+import { WatchRate } from "./routes/WatchRate.js";
 import { LIST_KINDS, LIST_KIND_CONFIG } from "@logger/shared";
 import { ListsScreen } from "./routes/Lists.js";
 import { ListPage } from "./routes/ListPage.js";
@@ -44,6 +46,9 @@ export function App() {
                 <Route path="/album/:id" element={<AlbumDetail />} />
                 <Route path="/entity/:id" element={<EntityDetail />} />
                 <Route path="/person/:id" element={<PersonProfile />} />
+                {/* The Jellyfin inbox and its rate screen (online-only; see api/watches.ts). */}
+                <Route path="/watches" element={<Watches />} />
+                <Route path="/watches/:id" element={<WatchRate />} />
                 {/* Each list kind at its own path: Shopping, To-do (LIST_KIND_CONFIG). */}
                 {LIST_KINDS.flatMap((kind) => [
                   <Route

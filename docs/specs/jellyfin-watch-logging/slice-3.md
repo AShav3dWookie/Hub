@@ -54,6 +54,9 @@ AC3.1–AC3.10, exactly as in `docs/specs/jellyfin-watch-logging/plan.md` § 3, 
 
 ## Frozen tests
 
+**T = 6d75f4e** (the commit that froze them).
+
+
 The implementer may not edit these:
 
 - `client/src/routes/Watches.test.tsx`
@@ -237,3 +240,52 @@ No schema change.
 
 ## Implementation notes
 
+**Check green:** build, lint, typecheck:parity, test:coverage and test:parity all pass. The full
+`npm run test:e2e` passes (111 tests), including `watches.spec.ts` (2) and the layout net with
+`/watches` and `/watches/1`. Nothing left on 3100. No other spec's Home expectations changed with the
+seeded watch. The two layout screenshots (`watches.png`, `watches-1.png`) look right on the phone
+viewport: the row and the rate screen fit with no overflow, the buttons are full-width 44px targets and
+the stars are 44px.
+
+**Built, file by file**
+
+- `client/src/api/watches.ts`: the hooks. Queries are `enabled: online`, `retry: false`; the three writes
+  are `useMutation` with `onSettled` invalidating `WATCHES_KEY` and the watch's key, then
+  `refreshAfterMutation` (the new log reaches the replica by sync).
+- `client/src/lib/watchDate.ts` (+ test): `formatWatchedDate`, the phone's local day as `YYYY-MM-DD`, the
+  same style the app shows log dates in.
+- `client/src/components/WatchPoster.tsx`: the poster `<img alt="">`, or a Film-icon tile with no `<img>`.
+- `client/src/routes/Watches.tsx`: the inbox. "To rate" and a `From history` section (only with backfill)
+  whose two buttons each show an inline Confirm / Cancel. Bulk sends no `ids`. The result line
+  ("Logged 2 · skipped 1 already logged", "Discarded N") sits at page level so it survives the section
+  disappearing after Discard all.
+- `client/src/routes/WatchRate.tsx`: header (poster, h1, year, date), the target card ("Logs to:" /
+  "New:" and Change…), stars, Log / Log without rating / Don't log. Change… opens a "Search films"
+  box (`useEntityAutocomplete("movie", q)`), plus "New film" (shows the Title field) and "Use
+  suggestion". A 409 returns quietly and the refetch shows the outcome; any other error shows its
+  message (a network failure: "Couldn't reach the hub…"). Success navigates to `/watches` with
+  `replace`, so Back doesn't land on a handled watch.
+- `client/src/components/WatchesCard.tsx`: a `ROW_LINK` with "N to rate" or "M from history to review".
+- `client/src/routes/Settings.tsx`: Jellyfin scope option, placeholder and "paste into the plugin" text,
+  a Film icon, and `JellyfinHealth` rows; `useWatchHealth` only runs when a Jellyfin token exists.
+- `client/src/sw/watchActions.ts` and `sw.ts`: `watchNotificationOptions`, `handleWatchAction`, and the
+  push and click routing for `watchId`.
+- `App.tsx`, `Home.tsx`: the two routes and the card (under the heading).
+- `server/src/scripts/seedTestData.ts`: one pending, non-backfill watch ("Challengers", 2024, with a
+  generated poster) through `receiveWatch`, as the last seed step so it is id 1.
+- `docs/jellyfin.md` ("On the phone") and `CLAUDE.md` (Jellyfin watches → Client).
+- `client/src/routes/WatchRate.states.test.tsx` (mine, not frozen): offline, a missing watch, and the hub
+  unreachable on submit.
+
+**Where the spec was silent**
+
+- The inbox heading is "Watched on Jellyfin"; the poster tile is 48x72 in rows and 96x144 on the rate
+  screen.
+- The watched date is shown as the local `YYYY-MM-DD` (matches `WATCHED_DATE`), not a locale string.
+- The draft counts a picked rating, an edited title, or a film picked through Change… (the last is my
+  addition: it is also input a reload would lose). It only counts while the watch is pending.
+- The Jellyfin row's last error is appended to the outbox line ("3 queued · 1 dead letter · <error>"),
+  because the frozen test's `/1 dead letter\b/` needs a non-word character after "letter".
+- A `"new"` target always sends the title, even unedited; "suggested" is sent explicitly.
+
+**Deviations from the plan:** none. No test concerns.

@@ -23,6 +23,29 @@ refuses it everywhere outside `/api/watches`. Resolving a watch (logging or disc
 ever done from a signed-in browser. If the hub is down, the plugin keeps its events and sends them
 in order when it's back.
 
+## On the phone
+
+- **The prompt.** When a film finishes, the phone gets a notification with the poster and two buttons.
+  **Log, no rating** logs it straight away and **Don't log** discards it, neither opening the app. If the
+  hub can't be reached, you're signed out, or the watch was already dealt with, the tap opens the
+  rate screen instead, so it is never lost. Tapping the notification itself opens the rate screen.
+  (iOS shows no buttons; the rate screen does the same job.)
+- **Home** shows a card, "N to rate", when watches are waiting. It links to the inbox, and says nothing
+  when there is nothing to do or you're offline.
+- **The inbox (`/watches`)** lists the watches to rate, newest first, each with its poster, title, year
+  and the day it was watched. "Already logged" marks a film you already have a log for. Imported history
+  sits apart under **From history**, with **Log all unrated** and **Discard all**; each asks you to
+  confirm, and logging skips the films that already have a log (they stay listed).
+- **The rate screen (`/watches/<id>`)** shows where it will log ("Logs to: <film>" or "New: <title>").
+  **Change…** picks another of your films by search, or a new film under a title you edit. Pick stars and
+  press **Log**, or **Log without rating**, or **Don't log**. A watch already dealt with shows what
+  became of it instead. A new film whose title clashes with an existing one is refused, with the hub's
+  message, and nothing you picked is lost.
+- **Settings → Devices** shows each Jellyfin token's last watch, the plugin's last report and its
+  outbox ("No report yet" before the first Test connection or report).
+
+All of this needs a connection to the hub: watches are never queued or kept offline.
+
 What the hub records about all this is in its log under the `watches` source (see
 [logs.md](logs.md)); it never contains the token.
 

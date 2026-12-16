@@ -1,3 +1,5 @@
+import { WATCH_NOTIFICATION_ACTIONS } from "@logger/shared";
+
 /**
  * "Log, no rating" and "Don't log" on a watch notification, run by the service worker with the app
  * most likely closed (mirrors `todoActions.ts`). `log-unrated` resolves the watch with no rating,
@@ -26,11 +28,31 @@ export interface WatchPushMessage {
 export const watchUrl = (watchId: number) => `/watches/${watchId}`;
 
 /** The options a watch notification is shown with: body, tag, poster as `image`, both buttons, and `data.watchId`. */
-export function watchNotificationOptions(_message: WatchPushMessage): NotificationOptions & Record<string, unknown> {
-  throw new Error("not implemented");
+export function watchNotificationOptions(message: WatchPushMessage): NotificationOptions & Record<string, unknown> {
+  return {
+    body: message.body,
+    tag: message.tag,
+    icon: "/pwa-192x192.png",
+    badge: "/pwa-192x192.png",
+    ...(message.image ? { image: message.image } : {}),
+    actions: WATCH_NOTIFICATION_ACTIONS.map((a) => ({ ...a })),
+    data: { url: watchUrl(message.watchId), watchId: message.watchId },
+  };
 }
 
 /** Run a watch notification's button. */
-export async function handleWatchAction(_action: string, _watchId: number, _deps: WatchActionDeps): Promise<void> {
-  throw new Error("not implemented");
+export async function handleWatchAction(action: string, watchId: number, { fetch, open }: WatchActionDeps): Promise<void> {
+  const target = watchUrl(watchId);
+  if (action !== "log-unrated" && action !== "discard") return open(target);
+  try {
+    const res = await fetch(`/api/watches/${watchId}/${action === "discard" ? "discard" : "resolve"}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(action === "discard" ? {} : { rating: null }),
+    });
+    if (!res.ok) return open(target);
+  } catch {
+    await open(target);
+  }
 }

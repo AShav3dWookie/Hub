@@ -7,6 +7,7 @@ import { THUMB_CACHE } from "../sync/thumbnailCache.js";
 import { pullChanges } from "../sync/pull.js";
 import { PERIODIC_SYNC_TAG } from "./periodicSync.js";
 import { handleTodoAction, todoNotificationOptions } from "./todoActions.js";
+import { handleWatchAction, watchNotificationOptions, type WatchPushMessage } from "./watchActions.js";
 
 /**
  * The Logger service worker (injectManifest). Precaches the built app shell so the app opens
@@ -82,11 +83,15 @@ interface PushMessage {
   actions?: { action: string; title: string }[];
   /** The morning to-do's item, which those buttons act on. */
   todoItemId?: number;
+  /** A Jellyfin watch to rate (watchActions): its poster as `image`, and the watch its buttons act on. */
+  image?: string;
+  watchId?: number;
 }
 
 interface ClickData {
   url?: string;
   todoItemId?: number;
+  watchId?: number;
 }
 
 self.addEventListener("push", (event) => {
@@ -97,15 +102,17 @@ self.addEventListener("push", (event) => {
     message = { title: "Logger", body: event.data?.text() ?? "", url: "/", tag: "logger" };
   }
   const options =
-    message.todoItemId != null
-      ? todoNotificationOptions(message.body, message.todoItemId, message.tag)
-      : {
-          body: message.body,
-          tag: message.tag,
-          icon: "/pwa-192x192.png",
-          badge: "/pwa-192x192.png",
-          data: { url: message.url ?? "/" },
-        };
+    message.watchId != null
+      ? watchNotificationOptions(message as WatchPushMessage)
+      : message.todoItemId != null
+        ? todoNotificationOptions(message.body, message.todoItemId, message.tag)
+        : {
+            body: message.body,
+            tag: message.tag,
+            icon: "/pwa-192x192.png",
+            badge: "/pwa-192x192.png",
+            data: { url: message.url ?? "/" },
+          };
   event.waitUntil(self.registration.showNotification(message.title, options));
 });
 
@@ -122,7 +129,8 @@ async function openApp(path: string): Promise<void> {
   await self.clients.openWindow(url);
 }
 
-// A button acts on the morning to-do (todoActions); a tap anywhere else opens the app.
+// A button acts on the morning to-do (todoActions) or a Jellyfin watch (watchActions); a tap
+// anywhere else opens the app.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = (event.notification.data as ClickData | null) ?? {};
@@ -131,6 +139,15 @@ self.addEventListener("notificationclick", (event) => {
       handleTodoAction(event.action, data.todoItemId, event.notification.tag, {
         fetch: (input, init) => fetch(input, init),
         show: (title, options) => self.registration.showNotification(title, options as NotificationOptions),
+        open: openApp,
+      }),
+    );
+    return;
+  }
+  if (event.action && data.watchId != null) {
+    event.waitUntil(
+      handleWatchAction(event.action, data.watchId, {
+        fetch: (input, init) => fetch(input, init),
         open: openApp,
       }),
     );
