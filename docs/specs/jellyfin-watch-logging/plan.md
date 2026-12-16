@@ -987,3 +987,7 @@ user can overturn any of them.
 - **Slice 4** (from the slice 1 review, round 2): when `tv_season` intake is turned on, the schema
   must require `season` (an integer ≥ 1) and `jellyfin.seriesId` for that kind. The slice 1
   schema enforces `season ≥ 1` for no kind, because a movie's season is accepted and ignored.
+- **Cosmetic** (from the slice 3 review, round 2; not a finding): opening an already-handled watch
+  from cache while offline shows "What you've picked is kept." above its outcome, where there's
+  nothing to pick. Worth hiding that note when the watch isn't pending, if slice 4 touches
+  `WatchRate.tsx`.

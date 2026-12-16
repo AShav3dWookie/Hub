@@ -348,6 +348,18 @@ rules; `routes/watches.ts` the routes. All of it is server-only: `pending_watche
   Each intake deletes the posters of watches resolved over 30 days ago; the rows stay.
 - **Log** under `watches`: intake, repeat, resolve, discard, bulk, id moves and the push result
   (`warn` when no device accepted). Never the token.
+- **Client** (`api/watches.ts`, `routes/Watches.tsx`, `routes/WatchRate.tsx`, `components/WatchesCard.tsx`,
+  `sw/watchActions.ts`). Online-only and not in the replica: the queries read `/api/watches` with
+  `enabled: online`, and the writes are `useMutation` + `refreshAfterMutation` (copy `api/todo.ts`),
+  never `useRefreshingMutation`, which would queue them. Routes `/watches` (inbox: To rate, From history
+  with confirmed bulk buttons that send no `ids`) and `/watches/:id` (stars, Log, Log without rating,
+  Don't log, Change…). The rate form holds a draft (`useUnsavedChanges`). A 409 on submit is not an
+  error: the watch is refetched and shows its outcome; a 400 (a title clash) shows the hub's message and
+  keeps the draft. Home's `WatchesCard` counts `toRate` only (history just says "M from history to
+  review") and hides itself offline or on error. The service worker routes a push with `watchId` to
+  `watchNotificationOptions` and a button click to `handleWatchAction` (resolve with no rating, or
+  discard, opening nothing; any failure opens `/watches/<id>`). The seed has one pending watch, which
+  must stay id 1: the e2e layout net opens `/watches/1`.
 
 ### The hub's log
 

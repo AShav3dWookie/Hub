@@ -19,6 +19,7 @@ import { createLog } from "../services/logService.js";
 import { findOrCreateEntity } from "../services/entityService.js";
 import { createEntityNote } from "../services/entityNotesService.js";
 import { createLogPhotos } from "../services/logPhotosService.js";
+import { receiveWatch } from "../services/watchService.js";
 import { addListItem, createList, listLists, setListLocation } from "../services/listService.js";
 import type { AppDb } from "../db/client.js";
 
@@ -249,6 +250,21 @@ await attachPhotos("eating_out", "Tartine Bakery", [
   [140, 200, 120],
 ]);
 await attachPhotos("movie", "Past Lives", [[60, 60, 90]]);
+
+// --- One Jellyfin watch waiting to be rated (the first and only watch, so id 1: the e2e layout
+// net opens /watches/1). Not backfill, so Home shows its "to rate" card. ---
+const posterPng = await sharp({ create: { width: 300, height: 450, channels: 3, background: { r: 70, g: 90, b: 140 } } })
+  .png()
+  .toBuffer();
+await receiveWatch(db, photosDir, {
+  eventKey: "movie:seed00000000000000000000000000:seed-film:2026-07-14T20:00:00Z",
+  kind: "movie",
+  watchedAt: "2026-07-14T20:00:00Z",
+  backfill: false,
+  title: "Challengers",
+  year: 2024,
+  poster: { contentType: "image/png", base64: posterPng.toString("base64") },
+});
 
 // eslint-disable-next-line no-console
 console.log(`Seeded test data into ${dbPath}`);

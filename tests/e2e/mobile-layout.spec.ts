@@ -35,6 +35,10 @@ const ROUTES: { path: string; ready: (page: Page) => Promise<unknown> }[] = [
   // Renders outside Layout, so it has neither header nor tab bar and needs its own
   // safe-area handling — which is exactly why it is worth checking here.
   { path: "/todo", ready: (p) => p.getByRole("button", { name: "Remove Sort the loft" }).waitFor() },
+  // The seed's one pending Jellyfin watch (id 1): the inbox lists it, and its rate screen has
+  // the stars and buttons.
+  { path: "/watches", ready: (p) => p.getByRole("region", { name: /to rate/i }).getByRole("link").first().waitFor() },
+  { path: "/watches/1", ready: (p) => p.getByRole("button", { name: "Don't log" }).waitFor() },
   { path: "/login", ready: (p) => p.getByRole("heading", { level: 1 }).waitFor() },
 ];
 
