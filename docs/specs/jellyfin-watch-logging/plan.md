@@ -981,3 +981,9 @@ user can overturn any of them.
 - **OP-10:** the slice 4 real run waits until the user has tested `feat/jellyfin` and merged it to
   `main`, because `npm run release` refuses to run off `main`. Slice 4's code is built and tested
   first; its real run is the last step, gated on the user.
+
+## Follow-ups carried forward
+
+- **Slice 4** (from the slice 1 review, round 2): when `tv_season` intake is turned on, the schema
+  must require `season` (an integer ≥ 1) and `jellyfin.seriesId` for that kind. The slice 1
+  schema enforces `season ≥ 1` for no kind, because a movie's season is accepted and ignored.

@@ -309,10 +309,45 @@ companion app's shopping lists with their shop locations, `PUT …/location` to 
 nothing else: a valid token of the route's **scope** passes, a real token of the other scope is
 a 403, a present-but-wrong one is a 401 even with auth off, no token falls through to
 `requireAuth`. Scopes (`device_tokens.scope`): `device` is the phone (everything above); `logs`
-reads `GET /api/device/logs` and nothing else (see *The hub's log*). `/api/device-tokens` is
+reads `GET /api/device/logs` and nothing else (see *The hub's log*); `jellyfin` is the Jellyfin
+plugin and may only call the `/api/watches` intake and ping (see *Jellyfin watches*). The 403 text
+comes from `DEVICE_TOKEN_SCOPE_LABELS`. `/api/device-tokens` is
 session-only, so a device can never mint tokens. Over the WAN those two paths skip Authelia
 through a regex `location` in nginx (`^/api/(voice|device)(/|$)`, in `deploy/nginx.conf`
 and `docs/voice.md`), never a prefix, which would also expose `/api/device-tokens`.
+
+### Jellyfin watches
+
+The Jellyfin plugin (`jellyfin-hub-logger`, its own repo) reports each finished film to the hub,
+which holds it as a **pending watch** until the user logs or discards it from the phone.
+`docs/jellyfin.md` is the setup guide **and the wire contract** (the hub owns it; additive changes
+only). `shared/src/watches.ts` has the DTOs; `watchService` (+ `watchMatching`, `watchPosters`) the
+rules; `routes/watches.ts` the routes. All of it is server-only: `pending_watches`,
+`entity_external_ids` and `plugin_reports` are never synced, in the replica or in parity.
+
+- **Two audiences, guards per route (none on the router).** The intake (`POST /api/watches`,
+  `POST /ping`) takes `requireDeviceOrSession(db, "jellyfin")`. Every inbox route (list, health,
+  bulk, get, poster, resolve, discard) takes `requireAuth` + `refuseDeviceTokens`, which 403s any
+  `Authorization` header even with auth off, so the plugin's token can't resolve watches on the
+  LAN. Declare `/health` and `/bulk` before `/:id`.
+- **Body limit.** `app.ts` mounts `express.json({ limit: "1mb" })` on `/api/watches` *before* the
+  global 100 kB parser (the poster rides in the body). `createErrorHandler` turns body-parser's
+  errors into 413 / 400, for every route, never a logged 500.
+- **Intake is idempotent on `eventKey`** (unique, kept forever). A repeat is a 200 with the watch's
+  current status and does nothing else. The insert happens before the first `await`, so two
+  concurrent posts can't both create. The route answers, *then* calls `sendWatchPrompt` without
+  awaiting it; a 200 and a backfill never send. No retry.
+- **Matching** (`watchMatching.suggestEntity`, first hit wins): a stored external id (same
+  category), `"<title> (<year>)"`, `"<title>"` with the same or no release year, else "new".
+  **Resolve** goes through `createLog` (never a hand-built log), dates it by the local day of
+  `watchedAt` in `NOTIFY_TIMEZONE`, and saves the watch's provider ids onto the chosen entity
+  (an id mapped elsewhere moves, with a `watches` log line). Resolving as new never attaches to a
+  same-titled entity: it becomes `"<title> (<year>)"`, and a clash with no year is a 400.
+  Only `pending` moves, to `logged` or `discarded`; anything else is a 409.
+- **Posters** are webp at `<photosDir>/watches/watch-<uuid>.webp`; an undecodable one is dropped.
+  Each intake deletes the posters of watches resolved over 30 days ago; the rows stay.
+- **Log** under `watches`: intake, repeat, resolve, discard, bulk, id moves and the push result
+  (`warn` when no device accepted). Never the token.
 
 ### The hub's log
 
@@ -323,9 +358,9 @@ prunes to 14 days / 10,000 rows. Something that would repeat every minute uses `
 with a window. Sources: `server` (the startup line in `index.ts`: version, voice model or
 off, time zone), `voice` (every command in `voiceService`: text, action, input,
 `modelError`/`modelAnswer`, reply or refusal, ms — a 503 refusal is an `error`),
-`http` (500s from `createErrorHandler(db)` with the stack; refused tokens, path only), and
-`notifications` (sends, undelivered reminders, gone devices). Never log a token, a password or
-a key.
+`http` (500s from `createErrorHandler(db)` with the stack; refused tokens, path only),
+`notifications` (sends, undelivered reminders, gone devices) and `watches` (the Jellyfin
+pipeline). Never log a token, a password or a key.
 
 **When the user asks what the hub did, read it yourself:** `npm run hub:logs -- --since 2h
 --source voice` (Git Bash, from the host), configured by `HUB_URL` (default

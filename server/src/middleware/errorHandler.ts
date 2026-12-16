@@ -18,6 +18,16 @@ export function createErrorHandler(db?: AppDb): ErrorRequestHandler {
       res.status(err.statusCode).json({ error: err.message });
       return;
     }
+    // body-parser's own refusals (via http-errors): the caller's mistake, not the hub's.
+    const { type, status } = err as { type?: unknown; status?: unknown };
+    if (type === "entity.too.large" || status === 413) {
+      res.status(413).json({ error: "Request body too large" });
+      return;
+    }
+    if (type === "entity.parse.failed") {
+      res.status(400).json({ error: "Malformed JSON" });
+      return;
+    }
     const path = req.originalUrl?.split("?")[0];
     if (db) {
       writeLog(db, {

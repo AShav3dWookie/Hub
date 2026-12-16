@@ -5,7 +5,7 @@ import { LIST_ITEM_PRIORITIES, LIST_KINDS, LIST_ITEM_MAX_LENGTH, LIST_NAME_MAX_L
 import { MAX_SHOP_RADIUS_M, MIN_SHOP_RADIUS_M } from "@logger/shared";
 import { DEVICE_NAME_MAX_LENGTH, DEVICE_TOKEN_SCOPES, VOICE_TEXT_MAX_LENGTH } from "@logger/shared";
 import { SERVER_LOG_LEVELS, SERVER_LOG_SOURCES } from "@logger/shared";
-import { TIME_OF_DAY_PATTERN } from "@logger/shared";
+import { TIME_OF_DAY_PATTERN, WATCH_KINDS } from "@logger/shared";
 import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from "./passwordHash.js";
 
 export const categorySchema = z.enum(CATEGORIES);
@@ -266,3 +266,58 @@ export const updateEntityNoteSchema = z
   })
   .superRefine(refineNoteShape);
 
+
+/** Any string or null: a blank one is accepted and ignored later (`presentExternalIds`), never a 400. */
+const providerIdSchema = z.string().nullable().optional();
+
+/** `POST /api/watches` (docs/jellyfin.md). Unknown fields are ignored: no `.strict()`. */
+export const watchEventSchema = z.object({
+  eventKey: z.string().min(1).max(200),
+  // Until slice 4 only movies are taken: a season is refused, not stored half-understood.
+  kind: z.enum(WATCH_KINDS).refine((kind) => kind === "movie", "Only movies are accepted so far"),
+  watchedAt: z.string().datetime({ offset: true }),
+  backfill: z.boolean().optional().default(false),
+  title: z.string().trim().min(1).max(300),
+  year: z.number().int().min(1850).max(2200).nullable().optional(),
+  // Only a season uses these, and seasons aren't accepted yet (slice 4 adds the "season >= 1" rule
+  // with them): a movie's are ignored and stored null, whatever they hold, `0` included.
+  season: z.number().int().nullable().optional(),
+  episodeCount: z.number().int().nullable().optional(),
+  runtimeMinutes: z.number().int().min(0).nullable().optional(),
+  externalIds: z
+    .object({ tmdb: providerIdSchema, imdb: providerIdSchema, tvdb: providerIdSchema })
+    .optional(),
+  jellyfin: z
+    .object({
+      itemId: z.string().optional(),
+      seriesId: z.string().nullable().optional(),
+      userName: z.string().optional(),
+    })
+    .optional(),
+  poster: z
+    .object({ contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), base64: z.string() })
+    .optional(),
+});
+
+/** `POST /api/watches/ping`: the plugin's outbox, for the health view. */
+export const pluginPingSchema = z.object({
+  outboxQueued: z.number().int().min(0),
+  deadLetters: z.number().int().min(0),
+  lastError: z.string().max(2000).nullable(),
+});
+
+export const resolveWatchSchema = z.object({
+  rating: z.number().int().min(1).max(5).nullable(),
+  target: z
+    .discriminatedUnion("type", [
+      z.object({ type: z.literal("suggested") }),
+      z.object({ type: z.literal("entity"), entityId: z.number().int().positive() }),
+      z.object({ type: z.literal("new"), title: z.string().trim().min(1).max(300).optional() }),
+    ])
+    .optional(),
+});
+
+export const bulkWatchSchema = z.object({
+  action: z.enum(["log", "discard"]),
+  ids: z.array(z.number().int().positive()).max(5000).optional(),
+});

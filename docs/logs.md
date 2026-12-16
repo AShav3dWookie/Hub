@@ -30,7 +30,7 @@ npm run hub:logs -- --json --limit 50         # raw JSON, with every field
 | Option | Meaning |
 | --- | --- |
 | `--since` | `30m`, `2h`, `3d` or an ISO time. Default `24h`. |
-| `--source` | `server`, `http`, `voice` or `notifications`. |
+| `--source` | `server`, `http`, `voice`, `notifications` or `watches`. |
 | `--level` | `info`, `warn` or `error` — that level and worse. |
 | `--limit` | The newest N entries (default 200, max 5000). |
 | `--json` | The raw entries instead of one line each. |
@@ -51,6 +51,7 @@ Each line is `time (UTC)  LEVEL  source  message {detail}`:
 | `voice` | Every command: the words heard, the action and input chosen, the reply or the refusal, the device, how long it took. When the model failed: `modelError` (and `modelAnswer` if its answer didn't fit). A refusal is a `warn`, except a 503 (no key, or Claude unreachable), which is an `error`. |
 | `http` | A 500, with its stack. A refused device token (the path only, never the token), once per 10 minutes. |
 | `notifications` | Each reminder sent and to how many devices; one no device accepted (once an hour while it retries); devices the push service reported gone. |
+| `watches` | The Jellyfin pipeline ([jellyfin.md](jellyfin.md)): each watch received (and each repeat), logged or discarded, bulk actions, a provider id moved from one entity to another, and the phone prompt's result: a `warn` when no device accepted it. Never the plugin's token. |
 
 Kept for 14 days, and at most 10,000 entries.
 
