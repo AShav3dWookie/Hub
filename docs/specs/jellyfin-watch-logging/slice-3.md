@@ -25,10 +25,10 @@ AC3.1–AC3.10, exactly as in `docs/specs/jellyfin-watch-logging/plan.md` § 3, 
 |---|---|---|
 | 3.1 | inbox: newest first (the hub's order); poster or placeholder; title, year and date; row links to the rate screen; "Already logged"; nothing to rate; offline note and no fetch | 6 |
 | 3.2 | From history section, kept apart from To rate; Log all unrated and Discard all, each confirmed (Cancel sends nothing); "logged N / skipped M" with the skipped still listed; no section without backfill | 5 |
-| 3.3 | rate screen shows poster, title, year, date and "Logs to:" / "New:". Log needs a rating; Log 4; Log without rating; Don't log, each returning to `/watches`; Change… search offers films only; Change… → New with an edited title; a picked rating is an unsaved draft | 8 |
+| 3.3 | rate screen shows poster, title, year, date and "Logs to:" / "New:". Log needs a rating; Log 4; Log without rating; Don't log, each returning to `/watches`; Change… search offers films only; Change… → New with an edited title; a picked rating is an unsaved draft; so are an edited title and a film picked through Change… (round 1); the draft survives an unreachable hub on Log, a failed refresh and an offline blip, with the buttons disabled offline (round 1, `WatchRate.draft.test.tsx`) | 10 + 6 |
 | 3.4 | a logged watch shows "Logged to" plus an entity link; a discarded one shows "Not logged"; no buttons; a 409 shows the outcome, not an error | 3 |
 | 3.5 | a clash as new shows the hub's message and keeps the stars and title | 1 |
-| 3.6 | card: "N to rate" (history excluded) linking to `/watches`; only history gives "M from history to review"; none, offline (no fetch) or unreachable gives nothing; Home renders the card | 5 + 2 |
+| 3.6 | card: "N to rate" (history excluded) linking to `/watches`; only history gives "M from history to review"; none, offline (no fetch) or unreachable gives nothing; a card already showing a count hides on going offline or a failed refresh (round 1); Home renders the card | 7 + 2 |
 | 3.7 | Jellyfin scope offered and minted; the row shows last watch, last report and outbox; "No report yet"; other rows carry no health | 4 |
 | 3.8 | push with title, image, both buttons, tag and `data.watchId`; no poster means no image; body tap opens `/watches/<id>`; other pushes unchanged | 4 |
 | 3.9 | "Log, no rating" resolves `{ rating: null }` and "Don't log" discards, neither opening the app; offline, 401, 409, 500 or 404 opens `/watches/<id>` after trying; an unknown button opens it | 4 |
@@ -52,6 +52,17 @@ AC3.1–AC3.10, exactly as in `docs/specs/jellyfin-watch-logging/plan.md` § 3, 
   - The server was stopped afterwards; nothing is left on 3100.
 - The existing `sw.test.ts`, `Settings.devices.test.tsx` and `Home.test.tsx` still pass: 24/24.
 
+Fix round 1 (`slice-3-review.md`) added 10 Vitest tests, for 56 Vitest and 2 Playwright, and tightened one:
+- **R3 (AC3.3):** "Change… picks another film by search" now checks that the book "Dune Messiah" isn't offered while the results list is open, before the pick closes it.
+- **R4 (AC3.3):** two draft tests in `WatchRate.test.tsx`: an edited title (Change… → New film) and a film picked through Change… each make `hasUnsavedChanges()` true with no rating picked. The plan's draft is "a rating or title picked but not sent" (§ 2.1 "Client"); a film picked by search is a picked title.
+- **R1 (AC3.3), new file `WatchRate.draft.test.tsx`:** 3 cases, each run with two drafts (4 stars + an edited title; 4 stars + a film picked through Change…):
+  - Log with the hub unreachable for **every** request (the POST and any refetch): the form stays with a note, the draft is intact, nothing navigates, and Log sends the draft once the hub answers again.
+  - A refresh that can't reach the hub (any query invalidation, as a write elsewhere or a return to the app does): the same.
+  - Offline then online: while offline the form stays with a "needs a connection" note and Log, Log without rating and Don't log are disabled; back online the note goes, the draft is intact and Log sends it.
+- **R2 (AC3.6), in `WatchesCard.test.tsx`:** a card already showing "1 to rate" disappears when the phone goes offline, and when a refresh can't reach the hub.
+
+Against I0 (cb8845d), the 8 R1/R2 tests fail (the form unmounts and the draft is lost; the card stays); the rest of the client suite passes (764). A scratch probe with the review's fixes applied passed all 30 tests in the rate and card files.
+
 ## Frozen tests
 
 **T = 6d75f4e** (the commit that froze them).
@@ -61,6 +72,7 @@ The implementer may not edit these:
 
 - `client/src/routes/Watches.test.tsx`
 - `client/src/routes/WatchRate.test.tsx`
+- `client/src/routes/WatchRate.draft.test.tsx` (round 1)
 - `client/src/components/WatchesCard.test.tsx`
 - `client/src/routes/Home.watches.test.tsx`
 - `client/src/routes/Settings.jellyfin.test.tsx`
@@ -192,6 +204,13 @@ No schema change.
   Title field, and stay on the screen.
 - **Draft:** `useUnsavedChanges(dirty)`, where dirty means a rating is picked or a title is
   edited and not yet sent. `hasUnsavedChanges()` must be false before picking and after unmount.
+  - Round 1: a film picked through Change… counts too.
+  - Round 1 (R1): once the watch has loaded, keep the form mounted. Show going offline or a failed
+    refetch as a note above it: "needs a connection" offline, and, when the hub can't be
+    reached, a `role="alert"` whose text matches `/reach the hub|connection|offline/i` (the
+    existing "Couldn't reach the hub." does). While offline, disable Log, Log without rating and Don't log.
+    The full-page offline or error text is only for when there's no data yet.
+- **Card, round 1 (R2):** hide the card when offline or on a failed refetch, even with cached data.
 - **Card (`WatchesCard`):**
   - A link to `/watches` named `/N to rate/`, counting `toRate` only.
   - With only backfill pending, `/M from history to review/`.

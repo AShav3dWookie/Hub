@@ -102,9 +102,10 @@ describe("/watches/:id", () => {
 
       await userEvent.click(await screen.findByRole("button", { name: /Change/ }));
       await userEvent.type(screen.getByRole("textbox", { name: "Search films" }), "Dune");
-      // Only films are offered: the book of the same name isn't.
-      await userEvent.click(await screen.findByRole("button", { name: "Dune (2021)" }));
+      // Only films are offered: the book of the same name isn't. Checked while the list is open.
+      const offered = await screen.findByRole("button", { name: "Dune (2021)" });
       expect(screen.queryByRole("button", { name: "Dune Messiah" })).not.toBeInTheDocument();
+      await userEvent.click(offered);
       expect(screen.getByText(/Logs to:\s*Dune \(2021\)/)).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole("radio", { name: "3 stars" }));
@@ -139,6 +140,35 @@ describe("/watches/:id", () => {
       expect(hasUnsavedChanges()).toBe(false);
 
       await userEvent.click(screen.getByRole("radio", { name: "4 stars" }));
+      expect(hasUnsavedChanges()).toBe(true);
+
+      unmount();
+      expect(hasUnsavedChanges()).toBe(false);
+    });
+
+    it("AC3.3: an edited title is an unsaved draft too, with no rating picked", async () => {
+      fakeWatchHub([makeWatch({ id: 12, title: "Dune", entity: dune })]);
+      const { unmount } = renderRate(12);
+      await userEvent.click(await screen.findByRole("button", { name: /Change/ }));
+      await userEvent.click(screen.getByRole("button", { name: "New film" }));
+      const title = screen.getByRole("textbox", { name: "Title" });
+      await userEvent.clear(title);
+      await userEvent.type(title, "Dune (1984)");
+
+      expect(hasUnsavedChanges()).toBe(true);
+
+      unmount();
+      expect(hasUnsavedChanges()).toBe(false);
+    });
+
+    it("AC3.3: a film picked through Change… is an unsaved draft too, with no rating picked", async () => {
+      await seedLocalDb({ entities: [makeEntity({ category: "movie", title: "Dune (2021)" })] });
+      fakeWatchHub([makeWatch({ id: 12, title: "Dune", entity: null })]);
+      const { unmount } = renderRate(12);
+      await userEvent.click(await screen.findByRole("button", { name: /Change/ }));
+      await userEvent.type(screen.getByRole("textbox", { name: "Search films" }), "Dune");
+      await userEvent.click(await screen.findByRole("button", { name: "Dune (2021)" }));
+
       expect(hasUnsavedChanges()).toBe(true);
 
       unmount();
