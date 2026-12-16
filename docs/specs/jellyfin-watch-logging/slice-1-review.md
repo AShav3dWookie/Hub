@@ -52,3 +52,32 @@ or e2e.
 **Problem:** "Not retried" is checked only 50 ms after the warning appears.
 **Failure scenario:** A retry-once after a delay, as `sendTestNotification` already does with `TEST_RETRY_DELAY_MS` (2 s), would pass. The phone would get a duplicate prompt. The tag replaces it, but it still breaks the spec's "No retry".
 **Fix:** Use fake timers after the post and advance well past any plausible delay (e.g. `vi.advanceTimersByTimeAsync(60_000)`) before asserting one call.
+
+## Round 2
+
+# Jellyfin watch logging slice 1 review: round 2
+
+**Verdict:** approve
+
+I reviewed range `890c1a2..043c90e`: f51f756 (the revised frozen tests) and 043c90e (the fixes). The
+frozen files are unchanged since f51f756 (`git diff f51f756..043c90e` on all seven is empty). I
+reran the slice's eight server test files at 043c90e: 125 pass.
+
+| Finding | Status | Evidence |
+|---|---|---|
+| R1 · code | Resolved | `validation.ts:271`: `providerIdSchema` is now `z.string().nullable().optional()`. `presentExternalIds` still trims and drops blanks for intake, matching and the stored JSON, so a padded id like `" 693134 "` maps the same way it did before. `season`/`episodeCount` no longer have `min(1)`, and the service still stores them as null for a movie. New frozen tests: a blank provider id is accepted and never mapped (a later watch whose only ids are blank isn't suggested Heat), and season 3 and season 0 on a movie get a 201 with `season: null`. Both fail against 890c1a2's schema. |
+| R2 · code | Resolved | `docs/jellyfin.md` now ends with plan §1's "Contract tests" subsection. Apart from the heading level and the reworded "slice 1/2/4" references, the text matches the plan. |
+| R3 · test | Resolved | The route test now asserts `toBeGreaterThan`. Two new frozen service tests use explicit clocks: `lastWatchAt` is the latest watch received, and a repeat of an old key doesn't move it. A `min(created_at)` implementation now fails. |
+| R4 · test | Resolved | New frozen test in `watchService.test.ts`: a `tv` mapping is inserted directly, and a film with the same tmdb number gets `entity: null`. A matcher that ignores category would now fail. The slice file no longer defers this. |
+| R5 · test | Resolved | The AC1.18 assertion now includes `watchId: id` and `body`. The implementer's internals test checks `body: "Tap to rate it"` exactly. |
+| R6 · test | Resolved | The AC1.19 test installs fake `setTimeout`/`setInterval` before the post, then advances 24 h before asserting one send. A retry scheduled with a timer would now be caught. |
+
+**Nearby checks:**
+- Dropping `max(100)` leaves provider ids bounded only by the 1 MB body. That's acceptable: only a `jellyfin` token can post them, and `writeLog` truncates the remap line's message.
+- A non-integer or non-numeric `season` on a movie is still a 400. That's consistent with the contract's "integer".
+- Both fake-timer tests restore real timers in `finally`.
+- The implementer's duplicate checks in `watchService.internals.test.ts` test behaviour, not padding.
+
+**Carry-forward for slice 4 (not a finding):** when slice 4 removes the `tv_season` refusal, it must add "season ≥ 1, required for `tv_season`" (and `jellyfin.seriesId` required). The schema no longer enforces `season ≥ 1` for any kind. The implementer's response notes this.
+
+No new findings.

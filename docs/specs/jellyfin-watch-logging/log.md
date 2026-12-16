@@ -12,3 +12,5 @@ Spec: `docs/design/jellyfin-watch-logging.md`. Repos: hub (home), jellyfin-hub-l
 | 7 review | 1 | hub | feature-slice-reviewer | a0cc6c92a4347175e | opus | 196,262 | 7m00s | range 46b4e58..890c1a2 (I0); changes needed: R1, R2 should (code/docs), R3–R5 should (tests), R6 nit (test); guards, idempotency under 12 concurrent posts, body parsing, push timing all verified |
 | 8 fix 1 (tests) | 1 | hub | feature-test-writer | a1c00974daed244de (resumed) | opus | ~40k (352,070 cumulative) | 2m31s | R3–R6 tests; R4 mutant (category dropped) caught; R1 pinned by 2 tests failing against I0 |
 | 8 fix 1 (code) | 1 | hub | feature-implementer | a3f318af96d8556ba (resumed) | sonnet | ~39k (238,149 cumulative) | 2m39s | R1 schema leniency, R2 contract-tests subsection; check green (server 780); frozen unchanged vs T = f51f756 |
+| 8 re-review 1 | 1 | hub | feature-slice-reviewer | a0cc6c92a4347175e (resumed) | opus | ~18k (214,672 cumulative) | 1m02s | range 890c1a2..043c90e (I1); approved, no new findings; slice 4 follow-up → plan |
+| 9 finish | 1 | hub | orchestrator | — | — | — | — | check green; e2e 107 passed; merged --no-ff into feat/jellyfin |
