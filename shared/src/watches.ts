@@ -161,6 +161,9 @@ export function watchPromptTitle(watch: {
   year: number | null;
   season: number | null;
 }): string {
-  void watch;
-  throw new Error("not implemented");
+  if (watch.kind === "tv_season" && watch.season != null) {
+    return `Finished ${watch.title} S${watch.season}. Rate it?`;
+  }
+  const year = watch.year != null ? ` (${watch.year})` : "";
+  return `Finished ${watch.title}${year}. Rate it?`;
 }

@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction, RequestHandler } from "express";
-import type { DeviceTokenScope } from "@logger/shared";
+import { DEVICE_TOKEN_SCOPE_LABELS, type DeviceTokenScope } from "@logger/shared";
 import type { AppDb } from "../db/client.js";
 import { authenticateDeviceToken } from "../services/deviceTokensService.js";
 import { writeLogOnce } from "../services/serverLogService.js";
@@ -41,7 +41,7 @@ export function requireDeviceOrSession(db: AppDb, scope: DeviceTokenScope = "dev
         { level: "warn", source: "http", message: `${device.name}'s ${device.scope} token was refused at ${path}` },
         REJECTED_TOKEN_LOG_MS,
       );
-      res.status(403).json({ error: `This token is for ${device.scope === "logs" ? "reading logs" : "a device"} only` });
+      res.status(403).json({ error: `This token is for ${DEVICE_TOKEN_SCOPE_LABELS[device.scope]} only` });
       return;
     }
     writeLogOnce(

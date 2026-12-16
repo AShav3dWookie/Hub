@@ -51,6 +51,9 @@ and so does the Playwright spec (404 on intake). Two pass already:
 
 ## Frozen tests
 
+**T = 2b53938** (the commit that froze them).
+
+
 The implementer may not edit these:
 
 - `server/src/services/watchService.test.ts`
@@ -178,3 +181,32 @@ Typed stubs, not wired into the app. Replace each body; keep the signatures (the
   matching on category anyway.
 
 ## Implementation notes
+
+**Built, file by file**
+
+- `shared/src/watches.ts`: `watchPromptTitle` (movie with year, without year, and the slice-4 season form `S2`). `shared/src/watches.test.ts` covers it.
+- `server/src/lib/validation.ts`: `watchEventSchema`, `pluginPingSchema`, `resolveWatchSchema`, `bulkWatchSchema` (no `.strict()`).
+- `server/src/middleware/auth.ts` (`refuseDeviceTokens`), `deviceAuth.ts` (403 text from `DEVICE_TOKEN_SCOPE_LABELS`), `errorHandler.ts` (body-parser 413 / 400, not logged).
+- `server/src/routes/notifications.ts`: extracted `createPushResolver(db, push)`; `createNotificationsRouter` takes the resolver as an optional third argument (default unchanged, so existing callers and tests are untouched).
+- `server/src/app.ts`: 1 MB parser on `/api/watches` ahead of the global one; the watches router mounted with no router-level guard, sharing one push resolver with the notifications router.
+- `server/src/routes/watches.ts`: the routes, guards per route. The intake answers, then runs `sendWatchPrompt` unawaited (a failure to even start it, such as VAPID keys failing, is a `watches` warn line).
+- `server/src/services/watchService.ts` plus two helpers, `watchMatching.ts` (suggestion, `alreadyLogged` check, provider id list) and `watchPosters.ts` (sharp to webp under `<photosDir>/watches/`).
+- Docs: `docs/jellyfin.md` (setup guide, then the plan's section 1 as written), `docs/logs.md`, `docs/README.md`, `scripts/hub-logs.sh` (the `watches` source in its usage line), `CLAUDE.md` ("Jellyfin watches" section, scopes paragraph, log sources).
+- Own tests: `watchService.internals.test.ts` (prompt failure paths, bulk edges, health, posters), `routes/watches.edges.test.ts`.
+
+**Decisions where the spec was silent**
+
+- Schema and migration 0020 were kept as the stubs had them; no regeneration was needed.
+- A `tv_season` is a 400 for now (the contract says so), as a `refine` on `kind` in `watchEventSchema`. Slice 4 removes it. The service, matching and `watchPromptTitle` already handle TV, but nothing reaches them yet.
+- OP-1 read literally: a plain `"<title>"` entity matches when its release year equals the watch's year or is null. A watch with no year therefore matches only a year-less entity; otherwise it is "new", and a resolve-as-new then hits the OP-2 400.
+- `alreadyLogged` is computed for movies only (any log on the suggested entity). The season-aware form needs `logs.season`, slice 4.
+- `watchPosterPath` returns null for an unknown id too; the route turns null into the 404. A poster row whose file has vanished also answers 404 (the headers go with `sendFile`, so the error is JSON).
+- Poster ceiling is 800 px on the long side (the plugin sends about 600), and an undecodable one logs a `watches` warn line.
+- No device subscribed counts as "no device accepted": a `warn` line, no retry.
+- Bulk: a watch whose resolve is a 400 (title clash with no year) is skipped with a warn line and counted as `skipped`, and the others still go through. Bulk `log` is per-watch transactional, not one transaction for the lot. Unknown ids count as `skipped`; `ids: []` does nothing.
+- Inbox ordering sorts by `Date.parse(watchedAt)` in code, not SQL text order, because a stored offset time doesn't sort correctly as text.
+- Log lines pass the call's clock `now` as their timestamp, so a test that moves the clock gets matching `at` values.
+
+**Deviations from the plan:** none to the public API. The stubs' signatures are kept.
+
+**Checks run:** the profile check (build, lint, typecheck:parity, test:coverage, test:parity) is green. `npm run test:e2e -- watches-api` passes on :3100. One client test (`Login.test.tsx`, "lands on the originally-requested guarded page") failed once under load during a first full coverage run and passed on rerun and in the final full check; it is unrelated to this slice.
