@@ -183,6 +183,30 @@ describe("/api/watches", () => {
       expect((await post(movieEvent({ watchedAt: "2026-12-15T23:41:07+01:00" }))).status).toBe(201);
     });
 
+    it("AC1.6: a blank provider id is accepted and ignored (the contract says any string or null)", async () => {
+      const { app, post, inbox } = await setup();
+      const first = await post(
+        movieEvent({ title: "Heat", year: 1995, externalIds: { tmdb: "", imdb: "tt0113277", tvdb: "   " } }),
+      );
+      expect(first.status).toBe(201);
+      await request(app).post(`/api/watches/${first.body.id}/resolve`).send({ rating: 4 }).expect(200);
+
+      // The blank ids were never mapped onto Heat; the real one was.
+      await post(movieEvent({ title: "Something Else", year: 2001, externalIds: { tmdb: "", tvdb: "   " } })).expect(201);
+      await post(movieEvent({ title: "Heat: Director's Cut", year: 1995, externalIds: { imdb: "tt0113277" } })).expect(201);
+      const byTitle = Object.fromEntries(
+        (await inbox()).toRate.map((w: { title: string; entity: { title: string } | null }) => [w.title, w.entity?.title ?? null]),
+      );
+      expect(byTitle).toEqual({ "Something Else": null, "Heat: Director's Cut": "Heat" });
+    });
+
+    it.each([3, 0])("AC1.6: season %i on a movie is ignored, not refused", async (season) => {
+      const { post, inbox } = await setup();
+      const res = await post(movieEvent({ title: "Heat", year: 1995, season }));
+      expect(res.status).toBe(201);
+      expect((await inbox()).toRate[0]).toMatchObject({ title: "Heat", season: null });
+    });
+
     it("AC1.6: unknown fields are ignored", async () => {
       const { post, inbox } = await setup();
       const res = await post({ ...movieEvent({ title: "Heat" }), director: "Michael Mann", jellyfin: { itemId: "x", extra: 1 } });
@@ -382,6 +406,9 @@ describe("/api/watches", () => {
             { action: "discard", title: "Don't log" },
           ],
           image: `/api/watches/${id}/poster`,
+          // The service worker routes a push carrying watchId to the watch's buttons (slice 3).
+          watchId: id,
+          body: expect.any(String),
         }),
         { ttlSeconds: 86_400 },
       );
@@ -420,14 +447,21 @@ describe("/api/watches", () => {
 
     it("AC1.19: a prompt no device accepts is a warning in the hub's log, and isn't retried", async () => {
       const { post, sendPush, watchLogs } = await setup("failed");
-      await post(movieEvent());
+      // Faked from before the post, so a retry scheduled after the failure would be on the fake clock.
+      vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+      try {
+        await post(movieEvent());
 
-      await vi.waitFor(async () => {
-        const warnings = (await watchLogs()).filter((e) => e.level === "warn");
-        expect(warnings.length).toBeGreaterThan(0);
-      });
-      await settle();
-      expect(sendPush).toHaveBeenCalledTimes(1);
+        await vi.waitFor(async () => {
+          const warnings = (await watchLogs()).filter((e) => e.level === "warn");
+          expect(warnings.length).toBeGreaterThan(0);
+        });
+        // Well past any retry delay (the test notification's retry is 2 s; a day covers any backoff).
+        await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+        expect(sendPush).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("AC1.19: a prompt that reaches a device isn't a warning", async () => {
@@ -509,8 +543,8 @@ describe("/api/watches", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       await post(movieEvent());
       const secondAt = (await request(app).get("/api/watches/health")).body.lastWatchAt;
-      expect(Date.parse(secondAt)).toBeGreaterThanOrEqual(Date.parse(firstAt));
-      expect(Number.isNaN(Date.parse(secondAt))).toBe(false);
+      expect(Number.isNaN(Date.parse(firstAt))).toBe(false);
+      expect(Date.parse(secondAt)).toBeGreaterThan(Date.parse(firstAt));
     });
 
     it("AC1.22: revoking the token removes its report", async () => {

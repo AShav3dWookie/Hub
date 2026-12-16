@@ -21,11 +21,11 @@ AC1.1–AC1.25, exactly as in `docs/specs/jellyfin-watch-logging/plan.md` § 3, 
 | 1.3 | known key → 200 with id and current status; nothing created, no re-push | 2 |
 | 1.4 | key resolved/discarded 31 days ago still known | 2 |
 | 1.5 | concurrent posts of one key: one 201, one 200, one watch | 1 |
-| 1.6 | invalid bodies 400 `{error, details}`; offset accepted; unknown fields ignored | 10 |
+| 1.6 | invalid bodies 400 `{error, details}`; offset accepted; unknown fields ignored; blank provider ids and a movie's season ignored (round 1) | 13 |
 | 1.7 | >1 MB → 413, ~900 kB accepted, malformed JSON → 400 everywhere, no 500 | 5 |
 | 1.8 | auth on: scopes on intake, 403 text from scope, 401 unknown, jellyfin token refused off intake, session works | 7 |
 | 1.9 | auth off: any bearer token on inbox routes → 403 | 1 |
-| 1.10 | matching order: external id, `"<title> (<year>)"`, `"<title>"` same/no year, none | 7 |
+| 1.10 | matching order: external id, `"<title> (<year>)"`, `"<title>"` same/no year, none; a TV id never matches a movie (round 1) | 8 |
 | 1.11 | `alreadyLogged` flag | 2 |
 | 1.12 | resolve with rating / without, another entity; bad input refused, nothing changed | 3 |
 | 1.13 | local date at BST/GMT midnights and New Year | 4 |
@@ -37,7 +37,7 @@ AC1.1–AC1.25, exactly as in `docs/specs/jellyfin-watch-logging/plan.md` § 3, 
 | 1.19 | 201 doesn't wait; backfill no push; no device accepts → warn line, no retry | 4 |
 | 1.20 | poster stored and served as webp; undecodable dropped | 2 |
 | 1.21 | poster prune after 30 days on intake; rows stay | 2 |
-| 1.22 | ping `{version}`, health view, replace, revoke, invalid 400 | 7 |
+| 1.22 | ping `{version}`, health view, replace, revoke, invalid 400; lastWatchAt is the latest (round 1) | 9 |
 | 1.23 | `watches` log lines per operation, never the token | 1 |
 | 1.24 | contract test (auth on) per status row + `docs/jellyfin.md` | 12 |
 | 1.25 | Playwright against the built app | 1 |
@@ -48,6 +48,19 @@ and so does the Playwright spec (404 on intake). Two pass already:
   criterion's whole behaviour.
 - **AC1.8 "a Jellyfin token is refused off /api/watches"** passes, because `requireAuth` already
   ignores bearer tokens. It's a regression guard.
+
+Fix round 1 (review R1, R3–R6) added 6 tests, for 102 in all (101 Vitest + 1 Playwright), and
+tightened three:
+- **AC1.6:** a blank provider id is accepted and ignored; season 3 and season 0 on a movie are
+  ignored, not refused (R1).
+- **AC1.10:** a TV id never matches a movie, using a mapping inserted directly (R4).
+- **AC1.22:** two service tests that `lastWatchAt` is the latest watch received (R3). The route
+  test now asserts strictly later.
+- **AC1.18:** the payload now pins `watchId` and a `body` (R5).
+- **AC1.19:** "isn't retried" runs on fake timers, advanced a day (R6).
+
+Against I0 (890c1a2), two of these fail on R1's code finding: the blank provider id test and
+season 0.
 
 ## Frozen tests
 
@@ -176,9 +189,6 @@ Typed stubs, not wired into the app. Replace each body; keep the signatures (the
   - Add a setup guide: make a Jellyfin token in Settings → Devices, then configure the plugin.
   - Also update `docs/logs.md` (the `watches` source), `docs/README.md`, and `CLAUDE.md`: a
     "Jellyfin watches" section, and `jellyfin` added to the scopes paragraph.
-- **Deferred to slice 4:** "an external id on a TV entity never matches a movie" (AC1.10's last
-  clause) has no slice 1 test, because only `tv_season` intake can create a TV mapping. Key the
-  matching on category anyway.
 
 ## Implementation notes
 

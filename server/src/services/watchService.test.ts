@@ -7,6 +7,7 @@ import {
   discardWatch,
   getInbox,
   getWatch,
+  getWatchHealth,
   receiveWatch,
   resolveWatch,
   watchPosterPath,
@@ -14,6 +15,7 @@ import {
 import { findEntity, findOrCreateEntity } from "./entityService.js";
 import { createLog, getLogsForEntity } from "./logService.js";
 import { listLogs } from "./serverLogService.js";
+import { entityExternalIds } from "../db/schema.js";
 
 /**
  * Jellyfin watch logging, through the service's own entry points (docs/jellyfin.md, slice 1).
@@ -124,6 +126,16 @@ describe("watchService", () => {
 
     it("AC1.10: with no match at all the watch is new", async () => {
       const { watch } = await receive({ title: "Arrival", year: 2016, externalIds: { tmdb: "329865" } });
+      expect(watch.entity).toBeNull();
+    });
+
+    it("AC1.10: an external id stored on a TV entity never matches a movie (TMDB numbers them separately)", async () => {
+      // Only tv_season intake (slice 4) maps a show's ids, so the mapping is written directly here.
+      const show = findOrCreateEntity(ctx.db, "tv", "Game of Thrones");
+      ctx.db.insert(entityExternalIds).values({ entityId: show.id, category: "tv", provider: "tmdb", externalId: "1399" }).run();
+
+      const { watch } = await receive({ title: "Unrelated Film", year: 2011, externalIds: { tmdb: "1399" } });
+
       expect(watch.entity).toBeNull();
     });
 
@@ -333,6 +345,25 @@ describe("watchService", () => {
 
       expect(result).toEqual({ logged: 1, discarded: 0, skipped: 1 });
       expect(getWatch(ctx.db, a.id).status).toBe("discarded");
+    });
+  });
+
+  describe("plugin health", () => {
+    it("AC1.22: lastWatchAt is when the latest watch was received, not the first", async () => {
+      expect(getWatchHealth(ctx.db).lastWatchAt).toBeNull();
+      const first = new Date("2026-12-01T20:00:00Z");
+      const latest = new Date("2026-12-03T21:15:00Z");
+      await receive({}, first);
+      await receive({}, latest);
+      expect(getWatchHealth(ctx.db).lastWatchAt).toBe(latest.toISOString());
+    });
+
+    it("AC1.22: a repeat of an old key doesn't count as a new watch received", async () => {
+      const event = movieEvent();
+      const first = new Date("2026-12-01T20:00:00Z");
+      await receiveWatch(ctx.db, dir, event, at(first));
+      await receiveWatch(ctx.db, dir, event, at(new Date("2026-12-05T20:00:00Z")));
+      expect(getWatchHealth(ctx.db).lastWatchAt).toBe(first.toISOString());
     });
   });
 
