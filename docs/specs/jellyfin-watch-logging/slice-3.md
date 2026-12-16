@@ -308,3 +308,24 @@ the stars are 44px.
 - A `"new"` target always sends the title, even unedited; "suggested" is sent explicitly.
 
 **Deviations from the plan:** none. No test concerns.
+
+## Review responses
+
+Round 1, against the frozen tests at T = 47fadae.
+
+- **R1 (should, code): fixed.** `WatchRate` now returns the full-page offline / error / loading text only
+  while there is no `watch` data. Once it has loaded, the header and `RateForm` stay mounted whatever
+  happens next. Offline shows "Logging this needs a connection to the hub. What you've picked is kept."
+  above the form, and `RateForm` takes an `online` prop that disables Log, Log without rating and
+  Don't log. A failed refetch (`isError` with data) shows a `role="alert"` "Couldn't reach the hub to
+  refresh this…" above the form. A failed POST still shows its own message inside the form. The draft
+  (stars, edited title, picked film) is never unmounted, so Log sends it once the hub answers. The 6
+  cases in `WatchRate.draft.test.tsx` pass.
+- **R2 (should, code): fixed.** `WatchesCard` reads `useOnlineStatus()` and `isError` and returns
+  `null` when offline, errored or without data, so a card that already showed a count hides. The 2 new
+  cases in `WatchesCard.test.tsx` pass.
+- **R3, R4 (test findings):** handled by the test writer; the revised frozen tests pass unchanged.
+  My own `WatchRate.states.test.tsx` (hub down only for the POST) still passes and is not
+  contradicted by the new draft file, which covers the all-requests-down case.
+
+**Check:** build, lint, typecheck:parity, test:coverage and test:parity green. The full `npm run test:e2e` passes (111 tests), and the `/watches/1` screenshot is unchanged: online, so the form looks as before and no note shows. Nothing left on 3100.

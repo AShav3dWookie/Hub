@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, Film } from "lucide-react";
+import { useOnlineStatus } from "../api/localHooks.js";
 import { useWatchInbox } from "../api/watches.js";
 import { ROW_LINK } from "./ui.js";
 
@@ -9,8 +10,10 @@ import { ROW_LINK } from "./ui.js";
  * Online-only like `TodayTodoCard`: it reads the hub, so offline or unreachable it says nothing.
  */
 export function WatchesCard() {
-  const { data } = useWatchInbox();
-  if (!data) return null;
+  const online = useOnlineStatus();
+  const { data, isError } = useWatchInbox();
+  // Cached data outlives going offline or a failed refresh, so those hide it explicitly.
+  if (!online || isError || !data) return null;
 
   const toRate = data.toRate.length;
   const fromHistory = data.backfill.length;

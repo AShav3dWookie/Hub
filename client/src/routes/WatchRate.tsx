@@ -96,7 +96,7 @@ function Outcome({ watch }: { watch: PendingWatchDTO }) {
   );
 }
 
-function RateForm({ watch }: { watch: PendingWatchDTO }) {
+function RateForm({ watch, online }: { watch: PendingWatchDTO; online: boolean }) {
   const navigate = useNavigate();
   const resolve = useResolveWatch();
   const discard = useDiscardWatch();
@@ -105,7 +105,8 @@ function RateForm({ watch }: { watch: PendingWatchDTO }) {
   const [changing, setChanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const busy = resolve.isPending || discard.isPending;
+  // Offline nothing can be sent, but the draft stays: the buttons just wait for the connection.
+  const busy = resolve.isPending || discard.isPending || !online;
   const titleEdited = choice.kind === "new" && choice.title !== watch.title;
   // A rating, a title or a film picked and not yet sent: a reload would throw it away.
   useUnsavedChanges(rating != null || titleEdited || choice.kind === "entity");
@@ -227,22 +228,38 @@ export function WatchRate() {
   const online = useOnlineStatus();
   const { data: watch, isError, error } = useWatch(Number(id));
 
+  // Once the watch has loaded the form stays on screen whatever happens next (offline, a refresh
+  // that fails): it holds a draft, and a note above it says what's wrong instead. The full-page
+  // text is only for when there is nothing to show yet.
+  if (!watch) {
+    return (
+      <div className="flex flex-col gap-6">
+        {!online ? (
+          <p className="text-sm text-slate-500 dark:text-slate-400">Rating a watch needs a connection to the hub.</p>
+        ) : isError ? (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {error instanceof ApiError && error.status === 404 ? "That watch doesn't exist." : "Couldn't reach the hub."}
+          </p>
+        ) : (
+          <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6">
+      <WatchHeader watch={watch} />
       {!online ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">Rating a watch needs a connection to the hub.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Logging this needs a connection to the hub. What you've picked is kept.
+        </p>
       ) : isError ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {error instanceof ApiError && error.status === 404 ? "That watch doesn't exist." : "Couldn't reach the hub."}
+          Couldn&apos;t reach the hub to refresh this. What you&apos;ve picked is kept.
         </p>
-      ) : !watch ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
-      ) : (
-        <>
-          <WatchHeader watch={watch} />
-          {watch.status === "pending" ? <RateForm key={watch.id} watch={watch} /> : <Outcome watch={watch} />}
-        </>
-      )}
+      ) : null}
+      {watch.status === "pending" ? <RateForm key={watch.id} watch={watch} online={online} /> : <Outcome watch={watch} />}
     </div>
   );
 }
