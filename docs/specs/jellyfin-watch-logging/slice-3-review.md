@@ -94,3 +94,49 @@ would pass, and an update reload would then wipe a retyped title. The current co
 test just doesn't hold it there.
 **Fix:** Add one case: Change… → New film, edit the Title, and expect `hasUnsavedChanges()` to be
 true.
+
+## Round 2
+
+**Verdict:** approve
+
+Range `cb8845d..bf11cc3`: `47fadae` (revised frozen tests) and `bf11cc3` (the fixes). The frozen
+files are unchanged since `47fadae`. The affected client files pass: `WatchRate.test`,
+`WatchRate.draft.test`, `WatchRate.states.test`, `WatchesCard.test`, `Watches.test` and
+`Home.watches.test`, 43 tests in all.
+
+**Round 1 findings:**
+- **R1: resolved.**
+  - **The fix.** `WatchRate` uses the full-page offline, error and loading text only while there
+    is no `watch` data. Once the watch has loaded, the header and `RateForm` stay mounted. Offline
+    or a failed refetch shows a note above the form instead, and `RateForm` disables the three
+    send buttons while offline (`WatchRate.tsx:231-263`, `:109`).
+  - **The tests would catch a regression.** `WatchRate.draft.test.tsx` cuts the hub off for
+    every request, not just the POST, and covers a failed refresh and an offline→online blip.
+    It runs each case for two drafts (an edited title, and a film picked through Change…). It
+    checks that the draft is unchanged, that a note shows, that `hasUnsavedChanges()` stays true,
+    and that Log sends the same draft once the hub is back. A fix that kept the form but showed no
+    note, or that left the buttons enabled offline, would fail it.
+- **R2: resolved.** `WatchesCard` returns `null` on `!online || isError || !data`. The two new
+  card tests cover a card that was already showing a count when the phone goes offline, and when
+  a refresh fails.
+- **R3: resolved.** The "films only" check now runs while the list is open, before the pick
+  (`WatchRate.test.tsx:106-108`). That is the mutant I ran in round 1 (books offered too), which
+  this check now fails.
+- **R4: resolved.** Two new tests cover an edited title and a film picked through Change…, each
+  with no rating picked, as unsaved drafts.
+
+**Nothing nearby broke:**
+- **409 outcome view.** `send()` still returns quietly on a 409. The refetched watch is not
+  pending, so the page switches to `Outcome`. The frozen 409 test passes, and it asserts no
+  error text and no navigation.
+- **400 draft-keeping.** Unchanged, and AC3.5 passes. The form now stays mounted even if the
+  post-400 refetch fails.
+- **Replace navigation.** `navigate("/watches", { replace: true })` is untouched.
+- **First load with no data.** The offline, 404 ("That watch doesn't exist.") and generic
+  "Couldn't reach the hub." texts are the same as before, now in the `!watch` branch. The states
+  tests (offline with no fetch, missing watch) pass.
+
+One cosmetic point, not a finding: opening an already-handled watch from cache while offline shows
+"…What you've picked is kept." above its outcome, where there is nothing to pick.
+
+No findings this round.
