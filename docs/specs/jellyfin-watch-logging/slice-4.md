@@ -87,7 +87,7 @@ This is the user checklist under **Done steps**. It's gated on OP-10, and no tes
 
 ## Frozen tests
 
-T hub = c29de31, T plugin = 9d224f8.
+T hub = c29de31, T plugin = 1694594 (revised for R1; was 9d224f8).
 
 The implementer may not edit these.
 
@@ -129,6 +129,8 @@ The implementer may not edit these.
 - `tests/Jellyfin.Plugin.HubLogger.Tests/HubClientProgressTests.cs`
 - `tests/Jellyfin.Plugin.HubLogger.Tests/OutboxProgressTests.cs`
 - `tests/Jellyfin.Plugin.HubLogger.Tests/HistoryImportSeasonTests.cs`
+- `tests/Jellyfin.Plugin.HubLogger.Tests/FlatLayoutSeasonTests.cs` (review R1): a show with no
+  season folders.
 - `tests/Jellyfin.Plugin.HubLogger.Tests/Contract/HubContractTests.cs`: the four AC4.13 tests and
   their helpers are added.
 - `tests/Jellyfin.Plugin.HubLogger.Tests/PlaybackWatcherTests.cs` and `HistoryImportTests.cs`:
@@ -137,14 +139,16 @@ The implementer may not edit these.
 - `tests/Jellyfin.Plugin.HubLogger.Tests/Fixtures/watch-event.tv_season.json` and
   `watch-progress.json`: the goldens, equal to the hub constants.
 - `tests/Jellyfin.Plugin.HubLogger.Tests/Support/`:
-  - `FakeLibrary.cs` is new;
+  - `FakeLibrary.cs` is new. Review R1 added `inSeasonFolder` to `AddEpisode`/`AddEpisodes`, and
+    `AncestorIds` now follows the folder chain only, as Jellyfin does;
   - `FakeHubClient.cs` gains `PutProgressAsync`, `Progress`, `Calls`, `ThenProgress` and
     `ProgressFallback`;
   - `RecordingOutbox.cs` gains `EnqueueProgress` and `Progress`;
   - `TestData.cs` gains `GoldenSeriesId`, `GoldenSeasonId`, `GoldenSeries()` and `GoldenSeason()`.
-- `e2e/tests/season.spec.ts`
+- `e2e/tests/season.spec.ts`, including the review R1 case for the show with no season folder.
 - `e2e/tests/lib/jellyfin.ts`: `E2EState` gains `seriesId`, `seriesTitle`, `seasonId` and
-  `episodeIds`.
+  `episodeIds`, and (review R1) `flatSeriesId`, `flatSeriesTitle`, `flatSeasonId` and
+  `flatEpisodeIds`.
 - `e2e/tests/lib/stubHub.ts`: `progressPuts()`.
 
 ## Stubs
@@ -267,8 +271,34 @@ The frozen `season.spec.ts` and `lib/jellyfin.ts` need these.
   - wait until both episodes have `RunTimeTicks` ≥ 6 min;
   - fill `seriesId`, `seriesTitle`, `seasonId` and `episodeIds` (S01E01 first).
 
-  Today `tsc` on `e2e/` reports exactly one error, `global-setup.ts(97)`: the missing new
-  `E2EState` fields. The spec files themselves typecheck.
+  When frozen, `tsc` on `e2e/` reported one error, `global-setup.ts(97)`: the new `E2EState`
+  fields were missing. The spec files themselves typecheck.
+- **Review R1: a second show with no season folder.** The frozen R1 case in `season.spec.ts`
+  needs it. `tsc` on `e2e/` now reports one error, `global-setup.ts(118)`: the four `flat*`
+  `E2EState` fields are missing.
+  - **`run.sh`:** in the same Shows tree, a series folder with the episodes directly inside it,
+    reusing `film-400s.webm`:
+    ```bash
+    FLAT="$MEDIA/shows/Hub Logger Flat Show (2025)"
+    mkdir -p "$FLAT"
+    for episode in 01 02; do
+        cp "$CACHE/film-400s.webm" "$FLAT/Hub Logger Flat Show S01E$episode.webm"
+    done
+    ```
+    No `Season 01` folder, no specials, no other season. Jellyfin makes season 1 from the
+    `S01Exx` names.
+  - **`global-setup.ts`:** the current wait expects exactly 1 series, 1 season and 2 episodes.
+    Change it to pick each series by name:
+    - "Hub Logger Show" and "Hub Logger Flat Show";
+    - each one's season, by `SeriesId` (or `ParentId` = series for the season item);
+    - each one's two episodes, by `SeriesId`, sorted by `IndexNumber`, each with `RunTimeTicks`
+      ≥ 6 min.
+
+    Then fill `flatSeriesId`, `flatSeriesTitle`, `flatSeasonId` and `flatEpisodeIds` (S01E01
+    first), alongside the existing fields. Ask for `Fields=RunTimeTicks,SeriesId,ParentId` (or
+    query `/Shows/{seriesId}/Episodes`) so the episodes can be told apart.
+  - **`season.spec.ts`** already unplays the flat episodes before and after each test, so
+    `import.spec.ts` and the season import test still see none played.
 - **The stub hub already answers `PUT /api/watches/progress` with 204.** `progressPuts()` reads
   the PUTs back.
 - **The existing specs.** `import.spec.ts` expects `{ Queued: 1 }` with only the film played.
@@ -511,3 +541,43 @@ Both checks green; no frozen test edited; no test concerns.
   contract tests), 0 failed. `e2e/run.sh` on 12.3 and `JELLYFIN=12.4 e2e/run.sh`: 19 passed each (the 5
   season specs included). `e2e/contract.sh` against the hub on `feat/jellyfin-4`: 10 of 10 passed. No
   containers left (`hub-app-1` is the user's and untouched).
+
+## Review responses
+
+### R1 (test writer, fix round 1): shows with no season folders
+
+The finding is right. In Jellyfin, an episode in a show with no season folders (`Show/Show S01E01.mkv`)
+still has `SeasonId` and `ParentIndexNumber`, but its parent, and its only folder ancestor, is the
+series. The test support couldn't express that, so these were added:
+
+- **`Support/FakeLibrary.cs`:**
+  - `AddEpisode(…, inSeasonFolder: false)` and `AddEpisodes(…, inSeasonFolder: false)` parent the
+    episode to the series. `SeasonId`, `ParentIndexNumber` and the series key are still set, and
+    the path has no season folder.
+  - `AncestorIds` now follows the folder chain only. Before, it also counted an episode's
+    `SeasonId`, which Jellyfin doesn't.
+  - Every existing test still passes.
+- **`FlatLayoutSeasonTests.cs`** (frozen), 8 tests:
+
+  | Test | AC |
+  |---|---|
+  | A flat season is complete when every episode is played | AC4.9 |
+  | It is incomplete and counts 2 of 3 | AC4.9 |
+  | Specials and another season's episodes in the same series folder don't count, and specials still give null | AC4.9 |
+  | A virtual episode is neither counted nor needed | AC4.9 |
+  | The live path reports progress 1 of 3 | AC4.11 |
+  | The live path queues the season's `tv_season` on the finale | AC4.10 |
+  | History import queues the fully played season and not the part-played one | AC4.12 |
+  | Test support: the fake lays a flat episode out under the series | — |
+
+  Against 3350339, the 7 AC tests fail on assertions: the count is 0 of 0, nothing is queued and no
+  progress is sent. The support test passes. A fix that counts every episode of the series without
+  filtering by season fails the "only its own episodes" test.
+- **e2e:**
+  - `lib/jellyfin.ts` gains `flatSeriesId`, `flatSeriesTitle`, `flatSeasonId` and
+    `flatEpisodeIds`.
+  - `season.spec.ts` gains "AC4.13 (R1): a show with no season folder reports progress 1 of 2,
+    and its finale sends one tv_season". Its `beforeEach`/`afterAll` also unplay the flat episodes.
+  - The `run.sh` and `global-setup.ts` changes are the implementer's (see "Plugin e2e harness",
+    review R1). Until then, `tsc` on `e2e/` reports the missing `flat*` fields at
+    `global-setup.ts(118)`.
