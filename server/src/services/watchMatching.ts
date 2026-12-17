@@ -67,6 +67,16 @@ export function suggestEntity(
   return null;
 }
 
+/** Whether the show has a log of that season, so a season's inbox row can say "Already logged". */
+export function entityHasSeasonLog(db: AppDb, entityId: number, season: number): boolean {
+  const row = db
+    .select({ n: count() })
+    .from(logs)
+    .where(and(eq(logs.entityId, entityId), eq(logs.season, season)))
+    .get();
+  return (row?.n ?? 0) > 0;
+}
+
 /** Whether the entity has any log already, so the inbox can say "Already logged". */
 export function entityHasLogs(db: AppDb, entityId: number): boolean {
   const row = db.select({ n: count() }).from(logs).where(eq(logs.entityId, entityId)).get();

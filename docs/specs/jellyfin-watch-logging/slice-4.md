@@ -446,3 +446,68 @@ The slice waits on the user's result for steps 2 and 6–10.
 
 ## Implementation notes
 
+Both checks green; no frozen test edited; no test concerns.
+
+### Hub
+
+- **Season through the layers** (following 823b73e): `CATEGORY_FIELDS.tv.hasSeason`; `logs.season` and
+  the `watch_progress` table in migration `0021_loving_harpoon` (generated with `npm run db:generate`);
+  `seasonSchema` (int >= 1) on `createLogSchema`/`updateLogSchema` (so `/api/sync/mutations` gets it
+  free, and a bad season is a 400 / per-mutation error); `seasonFor` in `logService` (null for non-TV,
+  absent keeps, null clears); `toLogDTO` and the sync feed read it; client `toLogDTO` reads
+  `season ?? null`; `localMutations` create/update/fold carry it like `time`.
+- **Client forms:** a Season number field on the TV add form and the edit form (`lib/season.ts`:
+  `parseSeason`, `seasonLabel`); the history shows "S3" after the date.
+- **Seasons from Jellyfin:** `watchEventSchema` is now a `superRefine` (a `tv_season` needs
+  `season >= 1` and `jellyfin.seriesId`); `entityHasSeasonLog` for `alreadyLogged`; resolve passes
+  `season` to `createLog`; `entityForNew` for TV is `findOrCreateEntity` with no year, so resolve-as-new
+  over an existing show logs onto it (open point 1, settled). `findEntity` was already per category,
+  so what was wrong for TV was the year and the "(year)" rename, both now bypassed.
+- **Progress:** `recordProgress` (newest `updatedAt` wins, compared as epoch ms kept in `updated_at_ms`;
+  an equal time replaces; older ignored; `watched <= 0` or `>= total` deletes), `PUT /api/watches/progress`
+  (same guard as the intake, 204), `getInbox().inProgress` newest first, and a `tv_season` intake deletes
+  that season's row. Logged under `watches`.
+- **UI:** the inbox "In progress" region (after To rate, before From history), "S2" on watch rows and
+  the rate header, TV Change... searches shows (textbox "Search shows", button "New show"), and
+  "...picked is kept" shows only for a pending watch (the slice 3 follow-up).
+- **Voice:** `create_log`'s `season` is `.nullable().default(null)`, so existing answers and tests
+  without it still parse while the model's schema lists it; `CreateLogInput` is now `z.input`. A rules
+  section "A TV season" and three phrase-table lines (`voice:check` NOT run).
+- **Docs:** `docs/jellyfin.md` (the `kind` row, the PUT heading, the contract bullets), `docs/voice.md`,
+  `CLAUDE.md` (Category configuration; Jellyfin watches: matching, resolve, progress).
+- **Replaced test:** `watches.edges.test.ts` "a season is refused until TV is supported" is now "a season
+  without its series id is refused" plus "a season with its series id is taken".
+- **Not done:** no seed-data change (the seeded TV logs have no season); nothing for the real run.
+- **Hub check:** build, lint, typecheck:parity, coverage (shared 264, server 858 + 1 skipped, client
+  799) and parity (66) all green, thresholds held. Hub e2e (`npm run test:e2e`, :3100): 114 passed,
+  including the 3 `tv-season` specs; nothing left running.
+
+### Plugin
+
+- `SeasonCompletion`: the season by `GetItemById<Season>(episode.SeasonId)`, the series by
+  `GetItemById<Series>(season.SeriesId)`, episodes by `GetItemList` (`ParentId = season.Id`,
+  `IsVirtualItem = false`) and `GetUserData`. Played means `Played`; `LatestPlayed` is the latest
+  `LastPlayedDate` among played episodes (a started-not-played episode does not move the key). Season 0
+  or no index gives null.
+- `EventKeys.Season`, `WatchEventBuilder.ForSeason` (poster: the season's primary, else the series';
+  an `ExternalIdsOf` helper shared with `ProgressReporter`), `ProgressReporter` (skips specials,
+  unnumbered seasons and a season with no play date).
+- `HubClient.PutProgressAsync` (`BuildRequest` takes the method; 204 is Done, for any request).
+- `Outbox`: one FIFO queue of watch events and progress reports. A report's file is
+  `<seq>.progress.json`; its key is `progress:<seriesId>:<season>` (not in the de-dup set); latest wins by
+  writing the new file, then deleting the replaced one (it moves to the end of the queue, so a report
+  being sent cannot clobber a newer one); a refused report is a dead letter titled with the series, and a
+  newer refusal replaces an older one; retrying one yields to a newer queued report; load keeps the
+  newer of two files for a season. `ParkedEvent` gained `Progress` (old dead-letter files still load).
+- `PlaybackWatcher`: an Episode branch. A completed season queues one `tv_season` (no progress, per
+  settled point 4); otherwise `ProgressReporter.Report`. `HistoryImport` builds its own
+  `SeasonCompletion`; it finds seasons from the user's played non-virtual episodes, then asks `ForSeason`
+  (seasons come after movies, oldest first; a complete season with no date counts in `Skipped`). DI:
+  `SeasonCompletion` and `ProgressReporter` are singletons.
+- **e2e harness:** `run.sh` builds a Shows tree (one series, season 1, two 400 s episodes);
+  `global-setup.ts` adds the Shows library and fills `seriesId`, `seriesTitle`, `seasonId`, `episodeIds`.
+- **Own tests:** `OutboxProgressInternalsTests` (7) and `ProgressReporterInternalsTests` (2).
+- **Plugin check:** Release build 0 warnings / 0 errors; `dotnet test`: 230 passed, 10 skipped (the
+  contract tests), 0 failed. `e2e/run.sh` on 12.3 and `JELLYFIN=12.4 e2e/run.sh`: 19 passed each (the 5
+  season specs included). `e2e/contract.sh` against the hub on `feat/jellyfin-4`: 10 of 10 passed. No
+  containers left (`hub-app-1` is the user's and untouched).

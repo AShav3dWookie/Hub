@@ -45,6 +45,14 @@ const input = z.object({
     .string()
     .nullable()
     .describe(`Local time of day, HH:MM 24-hour. Only for ${having("hasTime")}; null when none was said.`),
+  season: z
+    .number()
+    .int()
+    .nullable()
+    // A default, not a requirement of the caller: the model's tool schema still lists it as
+    // required, but an answer or a test that leaves it out means "no season".
+    .default(null)
+    .describe(`Only for ${having("hasSeason")}: the season number said ("season 3", "series 3"), else null.`),
   autoDelete: z
     .boolean()
     .nullable()
@@ -78,7 +86,8 @@ const input = z.object({
     .describe("Anything else said that is worth keeping and isn't the title, date or time, else null."),
 });
 
-export type CreateLogInput = z.output<typeof input>;
+/** What the model sends: `season` may be left out, which means none. */
+export type CreateLogInput = z.input<typeof input>;
 
 function isRealDate(date: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
@@ -130,6 +139,7 @@ export const createLog: VoiceAction<typeof input> = {
       title,
       date,
       time,
+      season: fields.hasSeason && said.season != null && said.season >= 1 ? said.season : null,
       rating,
       notes: said.notes?.trim() || null,
       people: tagged.map(({ id }) => ({ id })),

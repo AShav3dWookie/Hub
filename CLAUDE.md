@@ -83,11 +83,15 @@ Run a single test file: `cd server && npx vitest run <path-substring>` (or `cd c
 ### Category configuration is the single source of truth
 
 `shared/src/categories.ts` → `CATEGORY_FIELDS` declares, per loggable category, which fields apply
-(`hasPeople`, `hasReleaseYear`, `hasAuthor`, `hasRating`, `hasAutoDelete`, `hasTime`,
+(`hasPeople`, `hasReleaseYear`, `hasAuthor`, `hasRating`, `hasAutoDelete`, `hasTime`, `hasSeason`,
 `dateGranularity`, `dateLabel`). `hasTime` (appointments only) allows an optional `logs.time`,
 local `HH:MM`; the server nulls it for other categories, an update that omits it keeps it (so an
 older client can't wipe one), and same-day items order untimed-first via `compareTimeOfDay`
-(`shared/src/rules/timeOfDay.ts`). Both the client add forms and server services branch on this. `hasPeople` is true for
+(`shared/src/rules/timeOfDay.ts`). `hasSeason` (TV only) allows an optional `logs.season`, an integer of 1 or more (a TV log is per show
+with a year-only date, so the season tells them apart; the add and edit forms have a Season field and
+the history shows "S3"). It follows `time`'s rules: the server nulls it for other categories, an update
+that omits it keeps it, `null` clears it, and a season of 0, 1.5 or `"3"` is a 400. Both the client add
+forms and server services branch on this. `hasPeople` is true for
 **movie**, **eating_out** and **hang_out**, and also gates photo support via
 `categorySupportsPhotos()` — enforced server-side in `logPhotosService.assertLogSupportsPhotos`, not
 just hidden in the UI. `categories.test.ts` asserts every category has a config and metadata entry,
@@ -338,14 +342,24 @@ rules; `routes/watches.ts` the routes. All of it is server-only: `pending_watche
   concurrent posts can't both create. The route answers, *then* calls `sendWatchPrompt` without
   awaiting it; a 200 and a backfill never send. No retry.
 - **Matching** (`watchMatching.suggestEntity`, first hit wins): a stored external id (same
-  category), `"<title> (<year>)"`, `"<title>"` with the same or no release year, else "new".
+  category), `"<title> (<year>)"`, `"<title>"` with the same or no release year, else "new". A
+  `tv_season` matches only TV (its ids, then the series title: a show has no year) and never a film.
+  `alreadyLogged` for a season means a log **with that season**.
   **Resolve** goes through `createLog` (never a hand-built log), dates it by the local day of
   `watchedAt` in `NOTIFY_TIMEZONE`, and saves the watch's provider ids onto the chosen entity
-  (an id mapped elsewhere moves, with a `watches` log line). Resolving as new never attaches to a
-  same-titled entity: it becomes `"<title> (<year>)"`, and a clash with no year is a 400.
+  (an id mapped elsewhere moves, with a `watches` log line). Resolving a film as new never attaches to a
+  same-titled entity: it becomes `"<title> (<year>)"`, and a clash with no year is a 400. A season
+  resolves as a TV log with its `season`, dated `YYYY-01-01` of the watched year (local), onto the
+  suggested show or a new one under the series title (no year); resolved as new over an existing
+  show it logs onto that show, since a show has no year to tell two apart.
   Only `pending` moves, to `logged` or `discarded`; anything else is a 409.
 - **Posters** are webp at `<photosDir>/watches/watch-<uuid>.webp`; an undecodable one is dropped.
   Each intake deletes the posters of watches resolved over 30 days ago; the rows stay.
+- **Progress** (`PUT /api/watches/progress`, `watch_progress`, server-only): the plugin's "4 of 10" for a
+  season, one row per Jellyfin series id + season (never the title), the newest `updatedAt` winning and
+  an older report ignored (still 204). `watched` 0 or `>= total` deletes the row, and so does a
+  `tv_season` intake for that series and season. Same guard as the intake. The inbox lists the rows as
+  `inProgress` ("In progress" on `/watches`).
 - **Log** under `watches`: intake, repeat, resolve, discard, bulk, id moves and the push result
   (`warn` when no device accepted). Never the token.
 - **Client** (`api/watches.ts`, `routes/Watches.tsx`, `routes/WatchRate.tsx`, `components/WatchesCard.tsx`,

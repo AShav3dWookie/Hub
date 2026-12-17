@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
 import {
   WATCH_NOTIFICATION_ACTIONS,
   watchPromptTitle,
@@ -12,10 +12,11 @@ import {
   type WatchEventRequest,
   type WatchHealthDTO,
   type WatchInboxDTO,
+  type WatchProgressDTO,
   type WatchProgressRequest,
 } from "@logger/shared";
 import type { AppDb } from "../db/client.js";
-import { entities, entityExternalIds, pendingWatches, pluginReports } from "../db/schema.js";
+import { entities, entityExternalIds, pendingWatches, pluginReports, watchProgress } from "../db/schema.js";
 import { config } from "../config.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../lib/errors.js";
 import { localTime } from "../lib/localClock.js";
@@ -24,7 +25,13 @@ import { findEntity, findOrCreateEntity, getEntityById } from "./entityService.j
 import { createLog } from "./logService.js";
 import { listSubscriptions, sendToDevices } from "./pushSubscriptionsService.js";
 import { writeLog } from "./serverLogService.js";
-import { entityHasLogs, presentExternalIds, suggestEntity, watchCategory } from "./watchMatching.js";
+import {
+  entityHasLogs,
+  entityHasSeasonLog,
+  presentExternalIds,
+  suggestEntity,
+  watchCategory,
+} from "./watchMatching.js";
 import { removeWatchPoster, storeWatchPoster, watchPosterFile } from "./watchPosters.js";
 
 /**
@@ -108,6 +115,16 @@ function newestFirst(a: WatchRow, b: WatchRow): number {
   return Date.parse(b.watchedAt) - Date.parse(a.watchedAt) || b.id - a.id;
 }
 
+/** Mid-season progress, newest report first (id tie-break). */
+function getInProgress(db: AppDb): WatchProgressDTO[] {
+  return db
+    .select()
+    .from(watchProgress)
+    .orderBy(desc(watchProgress.updatedAtMs), desc(watchProgress.id))
+    .all()
+    .map((r) => ({ seriesTitle: r.seriesTitle, season: r.season, watched: r.watched, total: r.total, updatedAt: r.updatedAt }));
+}
+
 /** The "To rate" inbox: pending watches, split into live ones and backfill. */
 export function getInbox(db: AppDb): WatchInboxDTO {
   const pending = db.select().from(pendingWatches).where(eq(pendingWatches.status, "pending")).all().sort(newestFirst);
@@ -115,7 +132,7 @@ export function getInbox(db: AppDb): WatchInboxDTO {
   return {
     toRate: dtos.filter((w) => !w.backfill),
     backfill: dtos.filter((w) => w.backfill),
-    inProgress: [],
+    inProgress: getInProgress(db),
   };
 }
 
@@ -194,8 +211,13 @@ export async function receiveWatch(
       jellyfinSeriesId: input.jellyfin?.seriesId ?? null,
       watchedAt: input.watchedAt,
       backfill: input.backfill ?? false,
-      // The season-aware version of this is slice 4's; until then only a film is checked.
-      alreadyLogged: input.kind === "movie" && suggestion != null && entityHasLogs(db, suggestion.id),
+      // A film: any log. A season: a log of that same season (a show logged without one, or for
+      // another season, doesn't count).
+      alreadyLogged:
+        suggestion != null &&
+        (input.kind === "movie"
+          ? entityHasLogs(db, suggestion.id)
+          : input.season != null && entityHasSeasonLog(db, suggestion.id, input.season)),
       entityId: suggestion?.id ?? null,
       createdAt: now.toISOString(),
     })
@@ -205,6 +227,13 @@ export async function receiveWatch(
   if (!inserted) {
     // Lost a race to an identical post.
     return known() ?? notFoundAfterConflict(input.eventKey);
+  }
+
+  if (inserted.kind === "tv_season" && inserted.jellyfinSeriesId && inserted.season != null) {
+    // The season is finished: its in-progress row has done its job.
+    db.delete(watchProgress)
+      .where(and(eq(watchProgress.jellyfinSeriesId, inserted.jellyfinSeriesId), eq(watchProgress.season, inserted.season)))
+      .run();
   }
 
   log(
@@ -243,11 +272,16 @@ function assertPending(row: WatchRow): void {
  * an entity of the category already holds is never attached to silently: the film becomes
  * "<title> (<year>)" (which, if it exists too, is the same film). With no year to tell them apart
  * there's nothing to offer, so the user has to pick one or change the title.
+ *
+ * A show is different: it has no release year to tell two apart, so a season resolved as "new"
+ * over an existing show of that title is logged onto that show, and a new show has no year.
+ * Films of the same name never count: the check is per category.
  */
 function entityForNew(db: AppDb, row: WatchRow, requestedTitle: string | undefined): EntityRow {
   const category = watchCategory(row.kind);
   const title = (requestedTitle ?? row.title).trim();
   if (!title) throw new BadRequestError("Title is required");
+  if (category === "tv") return findOrCreateEntity(db, category, title);
   if (!findEntity(db, category, title)) {
     return findOrCreateEntity(db, category, title, { releaseYear: row.year });
   }
@@ -312,6 +346,7 @@ function logWatch(db: AppDb, row: WatchRow, input: ResolveWatchRequest, clock: W
       date: logDate(row, zoneOf(clock)),
       notes: null,
       people: [],
+      season: row.kind === "tv_season" ? row.season : null,
     });
     saveExternalIds(db, row, entity, now);
     db.update(pendingWatches)
@@ -442,10 +477,37 @@ export function recordPluginReport(db: AppDb, tokenId: number, report: PluginPin
  * report whose `updatedAt` is older than the stored row's is ignored. The inbox lists the rows as
  * `inProgress`, newest first; a `tv_season` intake for that series and season deletes its row.
  */
-export function recordProgress(db: AppDb, input: WatchProgressRequest): void {
-  void db;
-  void input;
-  throw new Error("not implemented");
+export function recordProgress(db: AppDb, input: WatchProgressRequest, clock?: WatchClock): void {
+  const { seriesId } = input.jellyfin;
+  const sameSeason = and(eq(watchProgress.jellyfinSeriesId, seriesId), eq(watchProgress.season, input.season));
+  const updatedAtMs = Date.parse(input.updatedAt);
+  const label = `"${input.seriesTitle}" S${input.season}`;
+
+  db.transaction(() => {
+    const existing = db.select().from(watchProgress).where(sameSeason).get();
+    if (existing && updatedAtMs < existing.updatedAtMs) {
+      log(db, "info", `Ignored an older progress report for ${label}`, undefined, clock?.now);
+      return;
+    }
+    if (input.watched <= 0 || input.watched >= input.total) {
+      if (existing) db.delete(watchProgress).where(sameSeason).run();
+      log(db, "info", `Progress for ${label}: ${input.watched} of ${input.total}, nothing left to show`, undefined, clock?.now);
+      return;
+    }
+    const values = {
+      seriesTitle: input.seriesTitle,
+      watched: input.watched,
+      total: input.total,
+      externalIds: Object.fromEntries(presentExternalIds(input.externalIds)),
+      updatedAt: input.updatedAt,
+      updatedAtMs,
+    };
+    db.insert(watchProgress)
+      .values({ jellyfinSeriesId: seriesId, season: input.season, ...values })
+      .onConflictDoUpdate({ target: [watchProgress.jellyfinSeriesId, watchProgress.season], set: values })
+      .run();
+    log(db, "info", `Progress for ${label}: ${input.watched} of ${input.total}`, undefined, clock?.now);
+  });
 }
 
 /** The latest watch received and each token's latest report, for Settings → Devices. */

@@ -282,6 +282,7 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
           notes: input.notes ?? null,
           autoDelete: input.autoDelete ?? false,
           time: input.time ?? null,
+          season: input.season ?? null,
           createdAt: now,
           updatedAt: now,
           peopleIds,
@@ -301,6 +302,7 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
             people: peopleIds.map((pid) => ({ id: pid })),
             autoDelete: row.autoDelete,
             time: row.time,
+            season: row.season,
           },
           affects: [{ store: "logs", id }],
         });
@@ -319,6 +321,8 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
             autoDelete: m.input.autoDelete ?? false,
             // Absent keeps the time, as on the server.
             time: m.input.time === undefined ? (row.time ?? null) : m.input.time,
+            // Absent keeps the season too.
+            season: m.input.season === undefined ? (row.season ?? null) : m.input.season,
             peopleIds,
             updatedAt: now,
             _localDirty: true,
@@ -334,6 +338,7 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
           people: peopleIds.map((pid) => ({ id: pid })),
           autoDelete: m.input.autoDelete ?? false,
           ...(m.input.time === undefined ? {} : { time: m.input.time }),
+          ...(m.input.season === undefined ? {} : { season: m.input.season }),
         };
 
         const create = logId < 0 ? await pendingCreateFor(logId) : undefined;
@@ -345,6 +350,7 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
             people: payload.people,
             autoDelete: payload.autoDelete,
             ...("time" in payload ? { time: payload.time } : {}),
+            ...("season" in payload ? { season: payload.season } : {}),
           });
           return row ?? { id: logId };
         }
@@ -353,7 +359,7 @@ export async function applyLocalMutation(m: LocalMutation): Promise<LocalMutatio
           (r) => r.type === "log.update" && (r.payload as { logId: number }).logId === logId,
         );
         if (prior) {
-          // Merged, so an earlier edit's time survives a later one that didn't send any.
+          // Merged, so an earlier edit's time or season survives a later one that didn't send any.
           prior.payload = { ...(prior.payload as object), ...payload };
           await outbox.put(prior);
         } else {

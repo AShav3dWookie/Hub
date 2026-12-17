@@ -297,6 +297,7 @@ function buildLogSyncDTOs(db: AppDb, rows: LogRow[]): LogSyncDTO[] {
     notes: r.notes,
     autoDelete: r.autoDelete,
     time: r.time,
+    season: r.season,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     peopleIds: peopleByLog.get(r.id) ?? [],
