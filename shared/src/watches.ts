@@ -98,6 +98,24 @@ export interface BulkWatchResult {
   skipped: number;
 }
 
+/**
+ * The plugin's `PUT /api/watches/progress` body (docs/jellyfin.md, slice 4): how far the tracked
+ * user is through one season. Upserted on `jellyfin.seriesId` + `season`, never on the title.
+ */
+export interface WatchProgressRequest {
+  jellyfin: { seriesId: string };
+  seriesTitle: string;
+  /** The season number, 1 or more. */
+  season: number;
+  /** Played non-virtual episodes; 0 (or `>= total`) removes the row. */
+  watched: number;
+  /** Non-virtual episodes in the season, 1 or more. */
+  total: number;
+  externalIds?: { tmdb?: string | null; imdb?: string | null; tvdb?: string | null };
+  /** ISO 8601 with `Z` or an offset. A report older than the stored row's is ignored. */
+  updatedAt: string;
+}
+
 /** Mid-season progress (slice 4). */
 export interface WatchProgressDTO {
   seriesTitle: string;

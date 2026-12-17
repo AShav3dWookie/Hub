@@ -12,6 +12,7 @@ import {
   type WatchEventRequest,
   type WatchHealthDTO,
   type WatchInboxDTO,
+  type WatchProgressRequest,
 } from "@logger/shared";
 import type { AppDb } from "../db/client.js";
 import { entities, entityExternalIds, pendingWatches, pluginReports } from "../db/schema.js";
@@ -433,6 +434,18 @@ export function recordPluginReport(db: AppDb, tokenId: number, report: PluginPin
     .values({ tokenId, ...values })
     .onConflictDoUpdate({ target: pluginReports.tokenId, set: values })
     .run();
+}
+
+/**
+ * Slice 4: stores the plugin's mid-season progress (`PUT /api/watches/progress`), upserted on the
+ * series id + season, never on the title. `watched` of 0 or `>= total` deletes the row, and a
+ * report whose `updatedAt` is older than the stored row's is ignored. The inbox lists the rows as
+ * `inProgress`, newest first; a `tv_season` intake for that series and season deletes its row.
+ */
+export function recordProgress(db: AppDb, input: WatchProgressRequest): void {
+  void db;
+  void input;
+  throw new Error("not implemented");
 }
 
 /** The latest watch received and each token's latest report, for Settings → Devices. */

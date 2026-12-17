@@ -89,6 +89,26 @@ What the hub records about all this is in its log under the `watches` source (se
 }
 ```
 
+A finished season (`kind: "tv_season"`) carries the **series'** title, year and provider ids,
+`jellyfin.seriesId`, the `season` number and its `episodeCount` (non-virtual episodes);
+`jellyfin.itemId` is the season's id:
+
+```json
+{
+  "eventKey": "tv_season:5b1e…:c3d4…:2026-12-15T22:41:07Z",
+  "kind": "tv_season",
+  "watchedAt": "2026-12-15T22:41:07Z",
+  "backfill": false,
+  "title": "Severance",
+  "year": 2022,
+  "season": 2,
+  "episodeCount": 10,
+  "runtimeMinutes": null,
+  "externalIds": { "tmdb": "95396", "imdb": "tt11280740", "tvdb": "371980" },
+  "jellyfin": { "itemId": "c3d4…", "seriesId": "f0e1…", "userName": "aaron" }
+}
+```
+
 | Field | Rule |
 |---|---|
 | `eventKey` | required, string, 1–200 chars. Opaque to the hub; unique forever. Built by one plugin function (below). |
@@ -159,4 +179,7 @@ status table as `POST /api/watches`.
   plugin's real `HubClient` and `Outbox` against a hub container built from `../hub`. **(OP-8)**
   `tv_season` and progress cases are added when those are supported.
 - Both sides use the same example body: hub inline in the contract test, plugin as the golden
-  fixture `tests/Jellyfin.Plugin.HubLogger.Tests/Fixtures/watch-event.movie.json`.
+  fixture `tests/Jellyfin.Plugin.HubLogger.Tests/Fixtures/watch-event.movie.json`. The season and
+  progress examples are `server/src/testUtils/watchFixtures.ts` (`SEASON_CONTRACT_EXAMPLE`,
+  `PROGRESS_CONTRACT_EXAMPLE`) on the hub and the fixtures `watch-event.tv_season.json` and
+  `watch-progress.json` in the plugin.

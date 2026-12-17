@@ -71,6 +71,12 @@ export interface CategoryFieldsConfig {
    * Appointments only: a timed one is ordered by its time and reminded an hour before.
    */
   hasTime: boolean;
+  /**
+   * Whether a log can carry an optional season number (an integer of 1 or more) alongside its
+   * date. TV only: a TV log is per show with a year-only date, so the season tells logs apart.
+   * (Slice 4 stub: false everywhere until it is turned on for TV.)
+   */
+  hasSeason: boolean;
   /** Whether the log date field is a full date picker or a year-only input. */
   dateGranularity: DateGranularity;
   /** Label to show for the log date field (e.g. "Date Watched", "Year Read"). */
@@ -89,6 +95,7 @@ export const CATEGORY_FIELDS: Record<LoggableCategory, CategoryFieldsConfig> = {
     hasRating: true,
     hasAutoDelete: false,
     hasTime: false,
+    hasSeason: false,
     dateGranularity: "day",
     dateLabel: "Date Watched",
   },
@@ -99,6 +106,7 @@ export const CATEGORY_FIELDS: Record<LoggableCategory, CategoryFieldsConfig> = {
     hasRating: true,
     hasAutoDelete: false,
     hasTime: false,
+    hasSeason: false,
     dateGranularity: "year",
     dateLabel: "Year Watched",
   },
@@ -109,6 +117,7 @@ export const CATEGORY_FIELDS: Record<LoggableCategory, CategoryFieldsConfig> = {
     hasRating: true,
     hasAutoDelete: false,
     hasTime: false,
+    hasSeason: false,
     dateGranularity: "year",
     dateLabel: "Year Read",
   },
@@ -119,6 +128,7 @@ export const CATEGORY_FIELDS: Record<LoggableCategory, CategoryFieldsConfig> = {
     hasRating: true,
     hasAutoDelete: false,
     hasTime: false,
+    hasSeason: false,
     dateGranularity: "day",
     dateLabel: "Date Went",
   },
@@ -129,6 +139,7 @@ export const CATEGORY_FIELDS: Record<LoggableCategory, CategoryFieldsConfig> = {
     hasRating: true,
     hasAutoDelete: false,
     hasTime: false,
+    hasSeason: false,
     dateGranularity: "year",
     dateLabel: "Year Played",
   },
@@ -139,6 +150,7 @@ export const CATEGORY_FIELDS: Record<LoggableCategory, CategoryFieldsConfig> = {
     hasRating: false,
     hasAutoDelete: false,
     hasTime: false,
+    hasSeason: false,
     dateGranularity: "day",
     dateLabel: "Date",
   },
@@ -149,6 +161,7 @@ export const CATEGORY_FIELDS: Record<LoggableCategory, CategoryFieldsConfig> = {
     hasRating: false,
     hasAutoDelete: true,
     hasTime: true,
+    hasSeason: false,
     dateGranularity: "day",
     dateLabel: "Date",
   },

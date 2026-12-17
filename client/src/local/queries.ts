@@ -147,6 +147,7 @@ function toLogDTO(snap: LocalSnapshot, log: LogSyncDTO, withPhotos: boolean): Lo
     autoDelete: log.autoDelete,
     // A replica row written before times existed has no field at all.
     time: log.time ?? null,
+    season: null, // Slice 4 stub: the implementer reads `log.season ?? null` here.
     createdAt: log.createdAt,
     updatedAt: log.updatedAt,
   };

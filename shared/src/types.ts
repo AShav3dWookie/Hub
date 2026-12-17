@@ -89,6 +89,8 @@ export interface LogDTO {
    * untimed one. Always null for other categories.
    */
   time: string | null;
+  /** For categories with hasSeason (TV): the season number, an integer of 1 or more, or null. Always null for other categories. */
+  season: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -198,6 +200,8 @@ export interface CreateLogRequest {
   autoDelete?: boolean;
   /** Only meaningful for hasTime categories (appointments): `HH:MM`, or null/absent for none. */
   time?: string | null;
+  /** Only meaningful for hasSeason categories (TV): an integer of 1 or more, or null/absent for none. */
+  season?: number | null;
 }
 
 export interface UpdateLogRequest {
@@ -212,6 +216,11 @@ export interface UpdateLogRequest {
    * log has, so a client that predates times can't wipe one set elsewhere.
    */
   time?: string | null;
+  /**
+   * hasSeason categories (TV): an integer of 1 or more, or null to clear it. Absent keeps the
+   * season the log has, as with `time`.
+   */
+  season?: number | null;
 }
 
 /** A free-form note attached to any entity (currently only surfaced in the UI for people). */

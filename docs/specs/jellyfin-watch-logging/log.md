@@ -27,3 +27,4 @@ Spec: `docs/design/jellyfin-watch-logging.md`. Repos: hub (home), jellyfin-hub-l
 | 8 fix 1 (code) | 3 | hub | feature-implementer | a486905249e23b19c (resumed) | sonnet | ~43k (211,221 cumulative) | 5m54s | R1 keep the form once loaded, R2 card hides offline/on error; check green (client 772, orchestrator re-ran); full e2e 111 (implementer) |
 | 8 re-review 1 | 3 | hub | feature-slice-reviewer | a162b2be72f4acd57 (resumed) | opus | ~15k (173,406 cumulative) | 46s | range cb8845d..bf11cc3 (I1); approved, no new findings; one cosmetic note → plan follow-ups |
 | 9 finish | 3 | hub | orchestrator | — | — | — | — | check green; full e2e 111 passed (orchestrator); merged --no-ff into feat/jellyfin |
+| 5 tests | 4 | hub + jellyfin-hub-logger | feature-test-writer | a1c00974daed244de (resumed) | opus | 291k (final resume; first attempt hit usage limit) | 23m | job B; B hub = 3737fd6, B plugin = 0b4a39c; hub 97 vitest (67 fail) + 3 e2e, plugin 72 xunit (62 fail) + 5 e2e |

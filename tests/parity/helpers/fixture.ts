@@ -272,11 +272,20 @@ export function createParityFixture(): ParityFixture {
     notes: null,
     people: [],
   });
-  createLog(db, {
+  // Slice 4: one season logged with its number, an earlier one logged before seasons existed.
+  const severance = createLog(db, {
     category: "tv",
     title: "Severance",
     rating: 4,
     date: "2026-01-01",
+    notes: null,
+    people: [],
+    season: 2,
+  });
+  createLog(db, {
+    entityId: severance.entityId,
+    rating: 5,
+    date: "2022-01-01",
     notes: null,
     people: [],
   });

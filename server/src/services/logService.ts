@@ -94,6 +94,7 @@ export function toLogDTO(
     albums: albumRefs,
     autoDelete: row.autoDelete,
     time: row.time,
+    season: null, // Slice 4 stub: the implementer stores logs.season and returns it here.
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
