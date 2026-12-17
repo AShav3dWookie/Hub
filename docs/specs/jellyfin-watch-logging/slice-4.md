@@ -87,6 +87,8 @@ This is the user checklist under **Done steps**. It's gated on OP-10, and no tes
 
 ## Frozen tests
 
+T hub = c29de31, T plugin = 9d224f8.
+
 The implementer may not edit these.
 
 **Hub** (`c:\Users\Aaron\git\hub`):
@@ -434,6 +436,13 @@ The slice waits on the user's result for steps 2 and 6–10.
    on the wire.
 6. **Real-run step 2 also needs the plugin's `feat/jellyfin` merged to its `main`** before step 4.
    That's the user's, like the hub merge.
+
+### Settled (orchestrator, 2026-12-17; provisional, the user may overturn)
+
+1. Log onto the existing show.
+3. A refused progress report dead-letters under `progress:<seriesId>:<season>`.
+4. The finale sends only the `tv_season` event, not progress N of N (the hub would delete the row anyway).
+5. Leave the doc as is.
 
 ## Implementation notes
 
