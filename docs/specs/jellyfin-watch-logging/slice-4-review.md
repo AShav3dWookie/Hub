@@ -103,3 +103,36 @@ another `tv_season` with a new key, so the phone gets "Finished X S2. Rate it?" 
 one of them is logged, the rest show "Already logged" (per-season `alreadyLogged`), and "Don't log"
 clears them. That is the spec's stated answer to false positives. It's worth the user knowing
 before the real run.
+
+## Re-review (round 1)
+
+**Verdict:** approve
+
+Ranges: plugin `3350339..88fe701` (tests T = 1694594, fix 88fe701); hub `38be0ac..57e4bd4`.
+
+- **R1: resolved.** `SeasonCompletion.ForSeason` now queries the series' non-virtual episodes
+  (`AncestorIds = [series.Id]`, `Recursive`). It keeps the ones whose `SeasonId` is the season's, or,
+  with no `SeasonId`, whose `ParentIndexNumber` is the season's number. That matches how Jellyfin
+  links a flat episode to its season, and it doesn't depend on the folder layout. Nothing else
+  queried by `ParentId = season.Id`: `ProgressReporter` and `HistoryImport` both go through
+  `ForSeason`.
+- **The new tests would catch a regression.**
+  - `FakeLibrary.AncestorsOf` now follows the folder chain only. Before, it also added
+    `SeasonId`/`SeriesId`, which would have let a `ParentId`- or season-`AncestorIds` query pass
+    for flat shows.
+  - With `inSeasonFolder: false`, the round 0 query returns no episodes, so the 8
+    `FlatLayoutSeasonTests` would fail against it. Those tests cover completion, counts, other
+    seasons and specials, virtual episodes, progress, the live finale and import.
+  - The new e2e case runs a real flat show on Jellyfin 12.3 and 12.4. That is the evidence the
+    unit fake can't give.
+- **Nearby code: unaffected.**
+  - The folder-layout tests and e2e still pass.
+  - Specials in the same series folder (`SeasonId` = season 0) are filtered out.
+  - `season.spec.ts` unplays both shows, so `import.spec.ts`'s `{ Queued: 1 }` still holds.
+  - The cost goes from one season query to one per-series query for each season `HistoryImport`
+    asks about. That is negligible at this library's size.
+- **N1: resolved.** The "In progress" rows are now keyed by position, which is safe for a
+  read-only list in the hub's order.
+- **N2: resolved.** Both CLAUDE.md passages now list `PUT /progress`.
+
+No new findings.
