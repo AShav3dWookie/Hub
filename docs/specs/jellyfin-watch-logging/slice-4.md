@@ -542,6 +542,25 @@ Both checks green; no frozen test edited; no test concerns.
   season specs included). `e2e/contract.sh` against the hub on `feat/jellyfin-4`: 10 of 10 passed. No
   containers left (`hub-app-1` is the user's and untouched).
 
+### Fix round 1
+
+- **R1 (plugin):** `SeasonCompletion.ForSeason` now asks for the series' non-virtual episodes
+  (`AncestorIds = [series.Id]`, `IsVirtualItem = false`) and keeps those whose `SeasonId` is the season's
+  (or, with no `SeasonId`, whose `ParentIndexNumber` is its number), as Jellyfin's own
+  `Season.GetEpisodes` does. A show with no season folders is counted correctly. Nothing else used
+  `ParentId = season.Id`: `ProgressReporter` and `HistoryImport` go through `SeasonCompletion` (the import
+  groups played episodes by `SeasonId`).
+- **R1 (e2e harness):** `run.sh` adds "Hub Logger Flat Show (2025)" with the two episodes directly in the
+  series folder. `global-setup.ts` now finds each series by name, then its one season and two episodes
+  by `SeriesId`, and fills the four `flat*` fields. `tsc` on `e2e/` is clean (checked in a node:22
+  container with TypeScript 5).
+- **N1 (hub):** the "In progress" rows are keyed by position (the DTO has no series id).
+- **N2 (hub):** `CLAUDE.md` lists `PUT /api/watches/progress` in the jellyfin scope's routes (both places).
+- **Results:** hub check green again (build, lint, typecheck:parity, coverage, parity). Plugin Release
+  build 0 warnings / 0 errors; `dotnet test` 238 passed, 10 skipped, 0 failed (the 8 flat-layout tests
+  included). `e2e/run.sh` on 12.3 and 12.4: 20 passed each (the flat-show spec included). No contract
+  re-run: nothing sent over the wire changed. Nothing left running.
+
 ## Review responses
 
 ### R1 (test writer, fix round 1): shows with no season folders

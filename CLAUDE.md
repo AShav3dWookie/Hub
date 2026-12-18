@@ -314,7 +314,7 @@ nothing else: a valid token of the route's **scope** passes, a real token of the
 a 403, a present-but-wrong one is a 401 even with auth off, no token falls through to
 `requireAuth`. Scopes (`device_tokens.scope`): `device` is the phone (everything above); `logs`
 reads `GET /api/device/logs` and nothing else (see *The hub's log*); `jellyfin` is the Jellyfin
-plugin and may only call the `/api/watches` intake and ping (see *Jellyfin watches*). The 403 text
+plugin and may only call the `/api/watches` intake, `PUT /api/watches/progress` and ping (see *Jellyfin watches*). The 403 text
 comes from `DEVICE_TOKEN_SCOPE_LABELS`. `/api/device-tokens` is
 session-only, so a device can never mint tokens. Over the WAN those two paths skip Authelia
 through a regex `location` in nginx (`^/api/(voice|device)(/|$)`, in `deploy/nginx.conf`
@@ -330,7 +330,7 @@ rules; `routes/watches.ts` the routes. All of it is server-only: `pending_watche
 `entity_external_ids` and `plugin_reports` are never synced, in the replica or in parity.
 
 - **Two audiences, guards per route (none on the router).** The intake (`POST /api/watches`,
-  `POST /ping`) takes `requireDeviceOrSession(db, "jellyfin")`. Every inbox route (list, health,
+  `PUT /progress`, `POST /ping`) takes `requireDeviceOrSession(db, "jellyfin")`. Every inbox route (list, health,
   bulk, get, poster, resolve, discard) takes `requireAuth` + `refuseDeviceTokens`, which 403s any
   `Authorization` header even with auth off, so the plugin's token can't resolve watches on the
   LAN. Declare `/health` and `/bulk` before `/:id`.

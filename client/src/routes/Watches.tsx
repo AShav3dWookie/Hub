@@ -39,8 +39,9 @@ function InProgress({ rows }: { rows: WatchProgressDTO[] }) {
     <section aria-label="In progress" className="flex flex-col gap-3">
       <h2 className={SECTION_HEADING}>In progress</h2>
       <ul className="flex flex-col gap-1 text-sm dark:text-white">
-        {rows.map((row) => (
-          <li key={`${row.seriesTitle}:${row.season}`}>
+        {/* Keyed by position: the rows carry no series id, and two series can share a title. */}
+        {rows.map((row, index) => (
+          <li key={index}>
             {`${row.seriesTitle} ${seasonLabel(row.season)} · ${row.watched} of ${row.total}`}
           </li>
         ))}
