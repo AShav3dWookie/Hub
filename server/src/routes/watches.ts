@@ -9,6 +9,7 @@ import {
   pluginPingSchema,
   resolveWatchSchema,
   watchEventSchema,
+  watchProgressSchema,
 } from "../lib/validation.js";
 import { refuseDeviceTokens, requireAuth } from "../middleware/auth.js";
 import { requireDeviceOrSession } from "../middleware/deviceAuth.js";
@@ -21,6 +22,7 @@ import {
   getWatchHealth,
   receiveWatch,
   recordPluginReport,
+  recordProgress,
   resolveWatch,
   sendWatchPrompt,
   watchPosterPath,
@@ -30,7 +32,7 @@ import type { PushOptions } from "./notifications.js";
 /**
  * `/api/watches` (docs/jellyfin.md).
  *
- * Guards go on each route, never on the router: the intake routes (`POST /`, `POST /ping`) take
+ * Guards go on each route, never on the router: the intake routes (`POST /`, `PUT /progress`, `POST /ping`) take
  * `requireDeviceOrSession(db, "jellyfin")`; the inbox routes (list, health, bulk, get, poster,
  * resolve, discard) take `requireAuth` plus `refuseDeviceTokens`, so the plugin's token can't
  * resolve watches even with auth off. The intake answers 201/200 first, then sends the phone
@@ -69,6 +71,11 @@ export function createWatchesRouter(db: AppDb, photosDir: string, getPush: () =>
     const device = res.locals.device as { id: number } | undefined;
     if (device) recordPluginReport(db, device.id, report);
     res.json({ version: config.appVersion });
+  });
+
+  router.put("/progress", plugin, (req, res) => {
+    recordProgress(db, watchProgressSchema.parse(req.body));
+    res.status(204).end();
   });
 
   // Declared before "/:id" so these aren't read as an id.

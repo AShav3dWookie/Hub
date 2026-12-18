@@ -65,6 +65,8 @@ export const logs = sqliteTable(
     autoDelete: integer("auto_delete", { mode: "boolean" }).notNull().default(false),
     // Appointments only: optional local time of day, "HH:MM". Null means untimed (all day).
     time: text("time"),
+    // TV only: optional season number (1 or more). Null means no season.
+    season: integer("season"),
     createdAt: text("created_at")
       .notNull()
       .default(sql`(current_timestamp)`),
@@ -509,3 +511,32 @@ export const pluginReports = sqliteTable("plugin_reports", {
   lastError: text("last_error"),
   reportedAt: text("reported_at").notNull(),
 });
+
+/**
+ * How far through a season the tracked Jellyfin user is (`PUT /api/watches/progress`,
+ * `watchService.recordProgress`). One row per series id + season, never per title, so a renamed
+ * series stays one row. A later report replaces it, an older one is ignored, and a finished (or
+ * restarted) season removes it. Server-only and not synced.
+ */
+export const watchProgress = sqliteTable(
+  "watch_progress",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    jellyfinSeriesId: text("jellyfin_series_id").notNull(),
+    season: integer("season").notNull(),
+    seriesTitle: text("series_title").notNull(),
+    watched: integer("watched").notNull(),
+    total: integer("total").notNull(),
+    externalIds: text("external_ids", { mode: "json" }).$type<WatchExternalIds>(),
+    /** The plugin's own timestamp, as sent (ISO 8601 with an offset). */
+    updatedAt: text("updated_at").notNull(),
+    /** `updatedAt` as epoch ms, so ordering and "is this older" don't depend on the offset's spelling. */
+    updatedAtMs: integer("updated_at_ms").notNull(),
+  },
+  (table) => ({
+    seriesSeasonIdx: uniqueIndex("watch_progress_series_season_idx").on(
+      table.jellyfinSeriesId,
+      table.season,
+    ),
+  }),
+);

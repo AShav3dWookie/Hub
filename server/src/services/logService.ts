@@ -94,6 +94,7 @@ export function toLogDTO(
     albums: albumRefs,
     autoDelete: row.autoDelete,
     time: row.time,
+    season: row.season,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -102,6 +103,11 @@ export function toLogDTO(
 /** A time of day is kept only for categories that have one (appointments); otherwise null. */
 function timeFor(category: LoggableCategory, time: string | null | undefined): string | null {
   return CATEGORY_FIELDS[category].hasTime ? (time ?? null) : null;
+}
+
+/** A season is kept only for categories that have one (TV); otherwise null. */
+function seasonFor(category: LoggableCategory, season: number | null | undefined): number | null {
+  return CATEGORY_FIELDS[category].hasSeason ? (season ?? null) : null;
 }
 
 /** A LogDTO with its parent entity inlined. Used by search results, person appearances, album events. */
@@ -188,6 +194,7 @@ export function createLog(db: AppDb, input: CreateLogRequest): LogDTO {
       notes: input.notes,
       autoDelete: input.autoDelete ?? false,
       time: timeFor(category, input.time),
+      season: seasonFor(category, input.season),
     })
     .returning()
     .get();
@@ -226,6 +233,11 @@ export function updateLog(db: AppDb, id: number, input: UpdateLogRequest): LogDT
       autoDelete: input.autoDelete ?? false,
       // Absent keeps the time: a client from before times existed sends none.
       time: input.time === undefined ? existing.time : timeFor(category as LoggableCategory, input.time),
+      // Absent keeps the season, as with the time.
+      season:
+        input.season === undefined
+          ? existing.season
+          : seasonFor(category as LoggableCategory, input.season),
       updatedAt: new Date().toISOString(),
     })
     .where(eq(logs.id, id))

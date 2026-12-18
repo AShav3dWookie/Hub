@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { PendingWatchDTO } from "@logger/shared";
+import type { PendingWatchDTO, WatchProgressDTO } from "@logger/shared";
 import { useOnlineStatus } from "../api/localHooks.js";
 import { useBulkWatches, useWatchInbox } from "../api/watches.js";
 import { DANGER_BUTTON_CLASS, PRIMARY_BUTTON_SM_CLASS, ROW_LINK, SECONDARY_BUTTON_SM_CLASS, SECTION_HEADING } from "../components/ui.js";
 import { WatchPoster } from "../components/WatchPoster.js";
+import { seasonLabel } from "../lib/season.js";
 import { formatWatchedDate } from "../lib/watchDate.js";
 
 function WatchRow({ watch }: { watch: PendingWatchDTO }) {
@@ -14,9 +15,12 @@ function WatchRow({ watch }: { watch: PendingWatchDTO }) {
         <span className="flex min-w-0 items-center gap-3">
           <WatchPoster watch={watch} className="h-[72px] w-12" />
           <span className="flex min-w-0 flex-col">
-            <span className="break-words font-medium dark:text-white">{watch.title}</span>
+            {/* The trailing space keeps "Severance S2" reading as one phrase in the link's text. */}
+            <span className="break-words font-medium dark:text-white">{`${watch.title} `}</span>
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              {watch.year != null && `${watch.year} · `}
+              {watch.kind === "tv_season" && watch.season != null
+                ? `${seasonLabel(watch.season)} · `
+                : watch.year != null && `${watch.year} · `}
               {formatWatchedDate(watch.watchedAt)}
             </span>
             {watch.alreadyLogged && (
@@ -26,6 +30,23 @@ function WatchRow({ watch }: { watch: PendingWatchDTO }) {
         </span>
       </Link>
     </li>
+  );
+}
+
+/** Seasons part-watched, from the hub's `inProgress` (newest report first): "Severance S2 · 4 of 10". */
+function InProgress({ rows }: { rows: WatchProgressDTO[] }) {
+  return (
+    <section aria-label="In progress" className="flex flex-col gap-3">
+      <h2 className={SECTION_HEADING}>In progress</h2>
+      <ul className="flex flex-col gap-1 text-sm dark:text-white">
+        {/* Keyed by position: the rows carry no series id, and two series can share a title. */}
+        {rows.map((row, index) => (
+          <li key={index}>
+            {`${row.seriesTitle} ${seasonLabel(row.season)} · ${row.watched} of ${row.total}`}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -155,6 +176,7 @@ export function Watches() {
               </ul>
             )}
           </section>
+          {data.inProgress.length > 0 && <InProgress rows={data.inProgress} />}
           {data.backfill.length > 0 && <FromHistory watches={data.backfill} onDone={setOutcome} />}
         </>
       )}

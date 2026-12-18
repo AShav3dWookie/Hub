@@ -73,12 +73,21 @@ describe("/api/watches edges", () => {
     expect((await request(app).get("/api/watches/abc")).status).toBe(400);
   });
 
-  it("a season is refused until TV is supported", async () => {
+  it("a season without its series id is refused", async () => {
     const { app, jellyfin } = await setup();
     const res = await request(app)
       .post("/api/watches")
       .set("Authorization", `Bearer ${jellyfin.token}`)
       .send(movieEvent({ kind: "tv_season", season: 1 }));
     expect(res.status).toBe(400);
+  });
+
+  it("a season with its series id is taken", async () => {
+    const { app, jellyfin } = await setup();
+    const res = await request(app)
+      .post("/api/watches")
+      .set("Authorization", `Bearer ${jellyfin.token}`)
+      .send(movieEvent({ kind: "tv_season", season: 1, jellyfin: { seriesId: "f0e1" } }));
+    expect(res.status).toBe(201);
   });
 });

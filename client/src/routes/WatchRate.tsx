@@ -15,6 +15,7 @@ import {
   SECONDARY_BUTTON_CLASS,
 } from "../components/ui.js";
 import { useUnsavedChanges } from "../lib/unsavedChanges.js";
+import { seasonLabel } from "../lib/season.js";
 import { formatWatchedDate } from "../lib/watchDate.js";
 
 /** Where the log will go: the hub's suggestion, a film picked by search, or a new one. */
@@ -36,7 +37,9 @@ function WatchHeader({ watch }: { watch: PendingWatchDTO }) {
       <div className="flex min-w-0 flex-col gap-1">
         <h1 className="break-words text-2xl font-semibold">{watch.title}</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          {watch.year != null && `${watch.year} · `}
+          {watch.kind === "tv_season" && watch.season != null
+            ? `${seasonLabel(watch.season)} · `
+            : watch.year != null && `${watch.year} · `}
           {formatWatchedDate(watch.watchedAt)}
         </p>
       </div>
@@ -44,16 +47,26 @@ function WatchHeader({ watch }: { watch: PendingWatchDTO }) {
   );
 }
 
-/** The film search behind Change…: the replica's films only, so a book of the same name isn't offered. */
-function FilmPicker({ onPick }: { onPick: (entity: { id: number; title: string }) => void }) {
+/**
+ * The search behind Change…: the replica's films (or, for a season, shows) only, so a book or a
+ * film of the same name isn't offered.
+ */
+function EntityPicker({
+  kind,
+  onPick,
+}: {
+  kind: PendingWatchDTO["kind"];
+  onPick: (entity: { id: number; title: string }) => void;
+}) {
   const [q, setQ] = useState("");
-  const { data: suggestions } = useEntityAutocomplete("movie", q);
+  const noun = kind === "tv_season" ? "shows" : "films";
+  const { data: suggestions } = useEntityAutocomplete(kind === "tv_season" ? "tv" : "movie", q);
   return (
     <div className="flex flex-col gap-2">
       <input
         type="text"
-        aria-label="Search films"
-        placeholder="Search your films"
+        aria-label={`Search ${noun}`}
+        placeholder={`Search your ${noun}`}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         autoFocus
@@ -150,7 +163,8 @@ function RateForm({ watch, online }: { watch: PendingWatchDTO; online: boolean }
         )}
         {changing ? (
           <div className="flex flex-col gap-2">
-            <FilmPicker
+            <EntityPicker
+              kind={watch.kind}
               onPick={(entity) => {
                 setChoice({ kind: "entity", ...entity });
                 setChanging(false);
@@ -165,7 +179,7 @@ function RateForm({ watch, online }: { watch: PendingWatchDTO; online: boolean }
                 }}
                 className={SECONDARY_BUTTON_CLASS}
               >
-                New film
+                {watch.kind === "tv_season" ? "New show" : "New film"}
               </button>
               <button
                 type="button"
@@ -252,11 +266,13 @@ export function WatchRate() {
       <WatchHeader watch={watch} />
       {!online ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Logging this needs a connection to the hub. What you've picked is kept.
+          Logging this needs a connection to the hub.
+          {watch.status === "pending" && " What you've picked is kept."}
         </p>
       ) : isError ? (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          Couldn&apos;t reach the hub to refresh this. What you&apos;ve picked is kept.
+          Couldn&apos;t reach the hub to refresh this.
+          {watch.status === "pending" && " What you've picked is kept."}
         </p>
       ) : null}
       {watch.status === "pending" ? <RateForm key={watch.id} watch={watch} online={online} /> : <Outcome watch={watch} />}

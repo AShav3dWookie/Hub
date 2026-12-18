@@ -6,6 +6,7 @@ import type {
   WatchEntityRef,
   WatchHealthDTO,
   WatchInboxDTO,
+  WatchProgressDTO,
 } from "@logger/shared";
 
 /**
@@ -52,6 +53,8 @@ export interface FakeWatchHub {
   discarded: number[];
   bulk: BulkWatchRequest[];
   health: WatchHealthDTO;
+  /** Slice 4: what the inbox lists as `inProgress`, in the hub's order (newest first). */
+  progress: WatchProgressDTO[];
   fetch: ReturnType<typeof vi.fn>;
   /** Answer the next resolve of `id` with this status and error instead of resolving. */
   failResolve(id: number, status: number, error: string): void;
@@ -69,7 +72,11 @@ const json = (body: unknown, status = 200) =>
  * Stubs the global fetch with a hub holding `watches`. Other paths answer 404 `{ error }`, so a
  * screen that leans on some other endpoint shows its error path rather than hanging.
  */
-export function fakeWatchHub(watches: PendingWatchDTO[], health?: Partial<WatchHealthDTO>): FakeWatchHub {
+export function fakeWatchHub(
+  watches: PendingWatchDTO[],
+  health?: Partial<WatchHealthDTO>,
+  progress: WatchProgressDTO[] = [],
+): FakeWatchHub {
   let newEntityId = 900;
   let newLogId = 500;
   const failures = new Map<number, { status: number; error: string }>();
@@ -79,6 +86,7 @@ export function fakeWatchHub(watches: PendingWatchDTO[], health?: Partial<WatchH
     discarded: [],
     bulk: [],
     health: { lastWatchAt: null, reports: [], ...health },
+    progress,
     fetch: vi.fn(),
     failResolve(id, status, error) {
       failures.set(id, { status, error });
@@ -103,7 +111,7 @@ export function fakeWatchHub(watches: PendingWatchDTO[], health?: Partial<WatchH
       const inbox: WatchInboxDTO = {
         toRate: pending.filter((w) => !w.backfill),
         backfill: pending.filter((w) => w.backfill),
-        inProgress: [],
+        inProgress: hub.progress,
       };
       return json(inbox);
     }

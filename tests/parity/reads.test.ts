@@ -227,6 +227,21 @@ describe("server and offline client read parity", () => {
       }
     });
 
+    it("AC4.2: agrees on a TV show's logs, one with a season and one without", () => {
+      const show = fx.snap.entities.find((e) => e.category === "tv" && e.title === "Severance");
+      expect(show).toBeDefined();
+      const server = getEntityWithLogs(fx.db, show!.id);
+      const { type, ...offline } = local.getEntityDetail(fx.snap, show!.id) as never as {
+        type: string;
+      } & Record<string, unknown>;
+      expect(type).toBe("entity");
+      expect(offline).toEqual(server);
+      expect(server.logs.map((l) => [l.date, l.season])).toEqual([
+        ["2026-01-01", 2],
+        ["2022-01-01", null],
+      ]);
+    });
+
     it("agrees on every person profile", () => {
       const people = fx.snap.entities.filter((e) => e.category === "person");
       expect(people.length).toBeGreaterThan(0);

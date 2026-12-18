@@ -17,6 +17,9 @@ export const personTagSchema = z.object({
   name: z.string().trim().min(1).optional(),
 });
 
+/** A TV log's season: a whole number of 1 or more. */
+const seasonSchema = z.number().int().min(1);
+
 /** An appointment's local time of day, 24-hour `HH:MM`. */
 const timeOfDaySchema = z.string().regex(TIME_OF_DAY_PATTERN, "Time must be HH:MM (24-hour)");
 
@@ -40,6 +43,7 @@ export const createLogSchema = z
     people: z.array(personTagSchema).default([]),
     autoDelete: z.boolean().optional().default(false),
     time: timeOfDaySchema.nullable().optional(),
+    season: seasonSchema.nullable().optional(),
   })
   .refine((data) => data.entityId != null || (data.category && data.title), {
     message: "Either entityId or category+title is required",
@@ -53,6 +57,8 @@ export const updateLogSchema = z.object({
   autoDelete: z.boolean().optional().default(false),
   // Absent (not null) keeps the log's time; see UpdateLogRequest.
   time: timeOfDaySchema.nullable().optional(),
+  // Absent (not null) keeps the log's season; see UpdateLogRequest.
+  season: seasonSchema.nullable().optional(),
 });
 
 export const createAlbumSchema = z.object({
@@ -271,16 +277,15 @@ export const updateEntityNoteSchema = z
 const providerIdSchema = z.string().nullable().optional();
 
 /** `POST /api/watches` (docs/jellyfin.md). Unknown fields are ignored: no `.strict()`. */
-export const watchEventSchema = z.object({
+const watchEventShape = z.object({
   eventKey: z.string().min(1).max(200),
-  // Until slice 4 only movies are taken: a season is refused, not stored half-understood.
-  kind: z.enum(WATCH_KINDS).refine((kind) => kind === "movie", "Only movies are accepted so far"),
+  kind: z.enum(WATCH_KINDS),
   watchedAt: z.string().datetime({ offset: true }),
   backfill: z.boolean().optional().default(false),
   title: z.string().trim().min(1).max(300),
   year: z.number().int().min(1850).max(2200).nullable().optional(),
-  // Only a season uses these, and seasons aren't accepted yet (slice 4 adds the "season >= 1" rule
-  // with them): a movie's are ignored and stored null, whatever they hold, `0` included.
+  // Only a season uses these (a `tv_season` needs `season >= 1`, checked below): a movie's are
+  // ignored and stored null, whatever they hold, `0` included.
   season: z.number().int().nullable().optional(),
   episodeCount: z.number().int().nullable().optional(),
   runtimeMinutes: z.number().int().min(0).nullable().optional(),
@@ -297,6 +302,33 @@ export const watchEventSchema = z.object({
   poster: z
     .object({ contentType: z.enum(["image/jpeg", "image/png", "image/webp"]), base64: z.string() })
     .optional(),
+});
+
+/**
+ * `POST /api/watches` (docs/jellyfin.md). A season needs its number and its series' Jellyfin id:
+ * the id is what progress and "already logged" key on, and a season without one is half-understood.
+ */
+export const watchEventSchema = watchEventShape.superRefine((event, ctx) => {
+  if (event.kind !== "tv_season") return;
+  if (event.season == null || event.season < 1) {
+    ctx.addIssue({ code: "custom", path: ["season"], message: "A tv_season needs a season of 1 or more" });
+  }
+  if (!event.jellyfin?.seriesId) {
+    ctx.addIssue({ code: "custom", path: ["jellyfin", "seriesId"], message: "A tv_season needs jellyfin.seriesId" });
+  }
+});
+
+/** `PUT /api/watches/progress`: how far through a season (docs/jellyfin.md). Unknown fields are ignored. */
+export const watchProgressSchema = z.object({
+  jellyfin: z.object({ seriesId: z.string().min(1) }),
+  seriesTitle: z.string().trim().min(1).max(300),
+  season: z.number().int().min(1),
+  watched: z.number().int().min(0),
+  total: z.number().int().min(1),
+  externalIds: z
+    .object({ tmdb: providerIdSchema, imdb: providerIdSchema, tvdb: providerIdSchema })
+    .optional(),
+  updatedAt: z.string().datetime({ offset: true }),
 });
 
 /** `POST /api/watches/ping`: the plugin's outbox, for the health view. */
