@@ -172,6 +172,19 @@ const PHRASES: { say: string; action: VoiceActionName; want: Record<string, unkn
     want: { category: "appointment", date: "2026-11-12", time: "14:00", autoDelete: false },
   },
 
+  // A TV season. Today is Monday 2 November 2026; TV keeps only a year.
+  {
+    say: "I watched season 3 of Severance",
+    action: "create_log",
+    want: { category: "tv", title: "Severance", season: 3 },
+  },
+  {
+    say: "just finished series 2 of Andor",
+    action: "create_log",
+    want: { category: "tv", title: "Andor", season: 2 },
+  },
+  { say: "I watched Severance", action: "create_log", want: { category: "tv", title: "Severance", season: null } },
+
   // Hang-outs and eating out, with people. "Tonight" is today.
   {
     say: "dinner with ada at dylan's tonight",

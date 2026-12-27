@@ -83,11 +83,15 @@ Run a single test file: `cd server && npx vitest run <path-substring>` (or `cd c
 ### Category configuration is the single source of truth
 
 `shared/src/categories.ts` → `CATEGORY_FIELDS` declares, per loggable category, which fields apply
-(`hasPeople`, `hasReleaseYear`, `hasAuthor`, `hasRating`, `hasAutoDelete`, `hasTime`,
+(`hasPeople`, `hasReleaseYear`, `hasAuthor`, `hasRating`, `hasAutoDelete`, `hasTime`, `hasSeason`,
 `dateGranularity`, `dateLabel`). `hasTime` (appointments only) allows an optional `logs.time`,
 local `HH:MM`; the server nulls it for other categories, an update that omits it keeps it (so an
 older client can't wipe one), and same-day items order untimed-first via `compareTimeOfDay`
-(`shared/src/rules/timeOfDay.ts`). Both the client add forms and server services branch on this. `hasPeople` is true for
+(`shared/src/rules/timeOfDay.ts`). `hasSeason` (TV only) allows an optional `logs.season`, an integer of 1 or more (a TV log is per show
+with a year-only date, so the season tells them apart; the add and edit forms have a Season field and
+the history shows "S3"). It follows `time`'s rules: the server nulls it for other categories, an update
+that omits it keeps it, `null` clears it, and a season of 0, 1.5 or `"3"` is a 400. Both the client add
+forms and server services branch on this. `hasPeople` is true for
 **movie**, **eating_out** and **hang_out**, and also gates photo support via
 `categorySupportsPhotos()` — enforced server-side in `logPhotosService.assertLogSupportsPhotos`, not
 just hidden in the UI. `categories.test.ts` asserts every category has a config and metadata entry,
@@ -309,10 +313,72 @@ companion app's shopping lists with their shop locations, `PUT …/location` to 
 nothing else: a valid token of the route's **scope** passes, a real token of the other scope is
 a 403, a present-but-wrong one is a 401 even with auth off, no token falls through to
 `requireAuth`. Scopes (`device_tokens.scope`): `device` is the phone (everything above); `logs`
-reads `GET /api/device/logs` and nothing else (see *The hub's log*). `/api/device-tokens` is
+reads `GET /api/device/logs` and nothing else (see *The hub's log*); `jellyfin` is the Jellyfin
+plugin and may only call the `/api/watches` intake, `PUT /api/watches/progress` and ping (see *Jellyfin watches*). The 403 text
+comes from `DEVICE_TOKEN_SCOPE_LABELS`. `/api/device-tokens` is
 session-only, so a device can never mint tokens. Over the WAN those two paths skip Authelia
 through a regex `location` in nginx (`^/api/(voice|device)(/|$)`, in `deploy/nginx.conf`
 and `docs/voice.md`), never a prefix, which would also expose `/api/device-tokens`.
+
+### Jellyfin watches
+
+The Jellyfin plugin (`jellyfin-hub-logger`, its own repo) reports each finished film to the hub,
+which holds it as a **pending watch** until the user logs or discards it from the phone.
+`docs/jellyfin.md` is the setup guide **and the wire contract** (the hub owns it; additive changes
+only). `shared/src/watches.ts` has the DTOs; `watchService` (+ `watchMatching`, `watchPosters`) the
+rules; `routes/watches.ts` the routes. All of it is server-only: `pending_watches`,
+`entity_external_ids` and `plugin_reports` are never synced, in the replica or in parity.
+
+- **Two audiences, guards per route (none on the router).** The intake (`POST /api/watches`,
+  `PUT /progress`, `POST /ping`) takes `requireDeviceOrSession(db, "jellyfin")`. Every inbox route (list, health,
+  bulk, get, poster, resolve, discard) takes `requireAuth` + `refuseDeviceTokens`, which 403s any
+  `Authorization` header even with auth off, so the plugin's token can't resolve watches on the
+  LAN. Declare `/health` and `/bulk` before `/:id`.
+- **Body limit.** `app.ts` mounts `express.json({ limit: "1mb" })` on `/api/watches` *before* the
+  global 100 kB parser (the poster rides in the body). `createErrorHandler` turns body-parser's
+  errors into 413 / 400, for every route, never a logged 500.
+- **Intake is idempotent on `eventKey`** (unique, kept forever). A repeat is a 200 with the watch's
+  current status and does nothing else. The insert happens before the first `await`, so two
+  concurrent posts can't both create. The route answers, *then* calls `sendWatchPrompt` without
+  awaiting it; a 200 and a backfill never send. No retry.
+- **Matching** (`watchMatching.suggestEntity`, first hit wins): a stored external id (same
+  category), `"<title> (<year>)"`, `"<title>"` with the same or no release year, else "new". A
+  `tv_season` matches only TV (its ids, then the series title: a show has no year) and never a film.
+  `alreadyLogged` for a season means a log **with that season**.
+  **Resolve** goes through `createLog` (never a hand-built log), dates it by the local day of
+  `watchedAt` in `NOTIFY_TIMEZONE`, and saves the watch's provider ids onto the chosen entity
+  (an id mapped elsewhere moves, with a `watches` log line). Resolving a film as new never attaches to a
+  same-titled entity: it becomes `"<title> (<year>)"`, and a clash with no year is a 400. A season
+  resolves as a TV log with its `season`, dated `YYYY-01-01` of the watched year (local), onto the
+  suggested show or a new one under the series title (no year); resolved as new over an existing
+  show it logs onto that show, since a show has no year to tell two apart.
+  Only `pending` moves, to `logged` or `discarded`; anything else is a 409.
+- **Posters** are webp at `<photosDir>/watches/watch-<uuid>.webp`; an undecodable one is dropped.
+  Each intake deletes the posters of watches resolved over 30 days ago; the rows stay.
+- **Progress** (`PUT /api/watches/progress`, `watch_progress`, server-only): the plugin's "4 of 10" for a
+  season, one row per Jellyfin series id + season (never the title), the newest `updatedAt` winning and
+  an older report ignored (still 204). `watched` 0 or `>= total` deletes the row, and so does a
+  `tv_season` intake for that series and season. Same guard as the intake. The inbox lists the rows as
+  `inProgress` ("In progress" on `/watches`).
+- **Log** under `watches`: intake, repeat, progress, resolve, discard, bulk, id moves and the push result
+  (`warn` when no device accepted). Never the token. `watchMonitor` covers the plugin itself: a
+  refused intake (the routes' `parseIntake`) is a `warn` naming the failing fields, never the body
+  (it holds the poster); `recordPluginReport` logs only *changes* in the 15-minute ping (first
+  contact, more dead letters, a new error, recovery, back after a quiet spell); and
+  `startWatchMonitor` (called only from `index.ts`, like the notification scheduler) warns once per
+  quiet spell when a Jellyfin token's last ping is over `PLUGIN_QUIET_MS` (1 h) old.
+- **Client** (`api/watches.ts`, `routes/Watches.tsx`, `routes/WatchRate.tsx`, `components/WatchesCard.tsx`,
+  `sw/watchActions.ts`). Online-only and not in the replica: the queries read `/api/watches` with
+  `enabled: online`, and the writes are `useMutation` + `refreshAfterMutation` (copy `api/todo.ts`),
+  never `useRefreshingMutation`, which would queue them. Routes `/watches` (inbox: To rate, From history
+  with confirmed bulk buttons that send no `ids`) and `/watches/:id` (stars, Log, Log without rating,
+  Don't log, Change…). The rate form holds a draft (`useUnsavedChanges`). A 409 on submit is not an
+  error: the watch is refetched and shows its outcome; a 400 (a title clash) shows the hub's message and
+  keeps the draft. Home's `WatchesCard` counts `toRate` only (history just says "M from history to
+  review") and hides itself offline or on error. The service worker routes a push with `watchId` to
+  `watchNotificationOptions` and a button click to `handleWatchAction` (resolve with no rating, or
+  discard, opening nothing; any failure opens `/watches/<id>`). The seed has one pending watch, which
+  must stay id 1: the e2e layout net opens `/watches/1`.
 
 ### The hub's log
 
@@ -323,9 +389,9 @@ prunes to 14 days / 10,000 rows. Something that would repeat every minute uses `
 with a window. Sources: `server` (the startup line in `index.ts`: version, voice model or
 off, time zone), `voice` (every command in `voiceService`: text, action, input,
 `modelError`/`modelAnswer`, reply or refusal, ms — a 503 refusal is an `error`),
-`http` (500s from `createErrorHandler(db)` with the stack; refused tokens, path only), and
-`notifications` (sends, undelivered reminders, gone devices). Never log a token, a password or
-a key.
+`http` (500s from `createErrorHandler(db)` with the stack; refused tokens, path only),
+`notifications` (sends, undelivered reminders, gone devices) and `watches` (the Jellyfin
+pipeline). Never log a token, a password or a key.
 
 **When the user asks what the hub did, read it yourself:** `npm run hub:logs -- --since 2h
 --source voice` (Git Bash, from the host), configured by `HUB_URL` (default
@@ -636,3 +702,19 @@ Host ports in use: 3000 (dev), 3099 (smoke test), 3100 (e2e), 3200/3210 (pwa rig
 - `docs/design/photos.md` holds the original design brief for photos.
 - `Future_features.md` is the user's private prompt-drafting file: untracked and gitignored. Don't
   read, edit or act on it. Planned work lives in the GitHub issue tracker.
+
+## Build profile
+
+Used by the build-feature pipeline (`~/.claude/skills/build-feature`).
+
+- **Shell:** Git Bash on the host (Node 22 native), or the dev container. Not PowerShell. `npm run db:migrate` is broken natively (see Commands); tests and Docker apply migrations themselves.
+- **Build/typecheck:** `npm run build` (shared → server → client); `npm run typecheck:parity`.
+- **Check (must be green before any commit):** `npm run build && npm run lint && npm run typecheck:parity && npm run test:coverage && npm run test:parity`. That's all four suites, with coverage thresholds enforced.
+- **One test file:** `cd server && npx vitest run <path-substring>` (or `client`, or `npx vitest run --root parity`).
+- **Coverage:** per-workspace thresholds enforced by `npm run test:coverage`; never lower them.
+- **Done steps per slice:** unit and route tests plus a **functional Playwright spec** (`npm run test:e2e`, port 3100, its own seeded DB) for any visible change. The parity suite for any read or synced-field change. A layer that talks to an external service needs its real integration run before it counts as done.
+- **Costs money or touches shared infra (ask first):** `npm run voice:check` (Anthropic API); `npm run release` (publishes to GHCR → the NAS); anything on the NAS; `npm run companion:*` (drives the real phone).
+- **Architecture rules reviewers check:** CLAUDE.md "Category configuration is the single source of truth", "Shared business rules", "DTO construction / the N+1 rule", "Server layering", "Voice commands & device tokens" (scopes), "Push notifications", "The hub's log", "Client" (mobile-first, `useRefreshingMutation`, `ui.tsx` classes), "Tests" (outcomes, not transport).
+- **Git:** a multi-slice feature has one integration branch (`feat/<name>`) off main. Each slice is a sub-branch `feat/<name>-<n>` off it, merged back with `--no-ff` and pushed. Delete merged sub-branches locally and on origin. **Only the user merges the integration branch to main.**
+- **Tracking:** GitHub issues on `AShav3dWookie/Hub`: an `epic` issue with native sub-issues. Close a slice's issue manually when its sub-branch merges, with a comment on what landed.
+- **Processes to clean up:** never stop `hub-app-1` on :3000 (the user's). Kill any `node dist/index.js`, `serve.mjs` (:3100) or Playwright process a slice started; a stray process locks `test-env/logger.db`.

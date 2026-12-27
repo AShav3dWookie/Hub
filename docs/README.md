@@ -7,6 +7,7 @@
 | [wan-security.md](wan-security.md) | Putting the hub on the internet: login, nginx, Cloudflare, Authelia |
 | [notifications.md](notifications.md) | Push reminders: what fires when, and turning them on |
 | [voice.md](voice.md) | Voice commands from the companion app, and teaching them new phrasings |
+| [jellyfin.md](jellyfin.md) | The Jellyfin plugin: setting it up, and the contract it talks to the hub with |
 | [logs.md](logs.md) | The hub's own log, and reading it from a PC |
 | [pwa-manual-testing.md](pwa-manual-testing.md) | Trying the installed app by hand in the PWA rig |
 

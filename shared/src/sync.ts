@@ -56,6 +56,11 @@ export interface LogSyncDTO extends SyncMeta {
    * holds rows without it; read it as `time ?? null`.
    */
   time?: string | null;
+  /**
+   * The TV season, or null. Optional on the wire type because a replica written before seasons
+   * existed holds rows without it; read it as `season ?? null`.
+   */
+  season?: number | null;
   createdAt: string;
   updatedAt: string;
   /** Tagged person-entity ids. */

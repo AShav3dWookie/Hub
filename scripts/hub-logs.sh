@@ -9,7 +9,7 @@
 #                   Authelia, so this works from anywhere; a LAN address works too.
 #
 #   --since   30m, 2h, 3d or an ISO time (default 24h)
-#   --source  server | http | voice | notifications
+#   --source  server | http | voice | notifications | watches
 #   --level   info | warn | error — that level and worse
 #   --limit   the newest N entries (default 200, max 5000)
 #   --json    the raw JSON instead of one line per entry

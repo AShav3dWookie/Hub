@@ -4,6 +4,7 @@ import { CATEGORY_META, compareTimeOfDay } from "@logger/shared";
 import type { ImportantDateEntry, UpcomingEventEntry } from "@logger/shared";
 import { useGallery, useUpcomingImportantDates, useUpcomingEvents } from "../api/hooks.js";
 import { MediaThumb } from "../components/MediaThumb.js";
+import { WatchesCard } from "../components/WatchesCard.js";
 import { weekdayShort } from "../lib/calendar.js";
 import { CARD_CLASS, SECTION_HEADING } from "../components/ui.js";
 
@@ -129,6 +130,8 @@ export function Home() {
     // tiles duplicating destinations the tab bar now owns.
     <div className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold">What&apos;s on</h1>
+
+      <WatchesCard />
 
       {todayRows.length > 0 && <UpcomingWidget title="Today" rows={todayRows} />}
       {next7Rows.length > 0 && <UpcomingWidget title="Next 7 days" rows={next7Rows} />}

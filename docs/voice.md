@@ -111,6 +111,8 @@ list" go on the **To-do** list (`add_todo`), each at a priority:
   (422) and nothing is saved.
 - New appointments auto-delete once they've passed, like the form's default, unless you say to
   keep it.
+- A TV season ("I watched season 3 of Severance") is a TV entry with `season: 3`; no season said
+  means none. `season` is stored for TV only.
 - Every loggable category goes through the same action, its fields taken from the category
   configuration; the rules decide which ones voice is used for.
 

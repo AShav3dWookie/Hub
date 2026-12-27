@@ -27,6 +27,7 @@ export interface FeedRow {
   date?: string;
   autoDelete?: boolean;
   time?: string | null;
+  season?: number | null;
   author?: string | null;
   releaseYear?: number | null;
   category?: string;
@@ -143,6 +144,8 @@ export interface LogFields {
   autoDelete?: boolean;
   /** Appointment only: `HH:MM`. Left blank (untimed) when absent. */
   time?: string;
+  /** TV only (slice 4): the season number. Left blank when absent. */
+  season?: number;
 }
 
 /** Fill and submit the Add form for `category`, returning to the home hub. */
@@ -160,6 +163,7 @@ export async function addLog(page: Page, category: LoggableCategory, f: LogField
   if (cf.dateGranularity === "year" && f.year) await page.getByLabel(cf.dateLabel).fill(f.year);
   if (cf.dateGranularity === "day" && f.date) await page.getByLabel(cf.dateLabel).fill(f.date);
   if (cf.hasTime && f.time) await page.getByLabel(/^Time/).fill(f.time);
+  if (cf.hasSeason && f.season != null) await page.getByLabel(/^Season/).fill(String(f.season));
   if (cf.hasAutoDelete && f.autoDelete === false) {
     await page.getByRole("checkbox").uncheck();
   }

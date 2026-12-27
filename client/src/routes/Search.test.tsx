@@ -32,6 +32,7 @@ describe("Search", () => {
     albums: [],
     autoDelete: false,
     time: null,
+    season: null,
     createdAt: NOW,
     updatedAt: NOW,
     ...over,

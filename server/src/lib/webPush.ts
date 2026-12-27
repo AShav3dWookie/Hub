@@ -27,6 +27,10 @@ export interface PushPayload {
   actions?: readonly { action: string; title: string }[];
   /** The morning to-do's item, which its Done / Skip buttons act on. */
   todoItemId?: number;
+  /** A picture shown large in the notification: a watch's poster URL (fetched with the hub's cookies). */
+  image?: string;
+  /** The Jellyfin watch a prompt is about, which its Log / Don't log buttons act on. */
+  watchId?: number;
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   Bell,
   BellOff,
   Copy,
+  Film,
   RefreshCw,
   Send,
   ScrollText,
@@ -22,7 +23,13 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
-import { DEVICE_NAME_MAX_LENGTH, type CreatedDeviceTokenDTO, type DeviceTokenScope } from "@logger/shared";
+import {
+  DEVICE_NAME_MAX_LENGTH,
+  type CreatedDeviceTokenDTO,
+  type DeviceTokenScope,
+  type PluginReportDTO,
+  type WatchHealthDTO,
+} from "@logger/shared";
 import {
   useOnlineStatus,
   useSyncStatus,
@@ -46,6 +53,7 @@ import {
 import { useCreateDeviceToken, useDeviceTokens, useRevokeDeviceToken } from "../api/devices.js";
 import { useToast } from "../components/ToastProvider.js";
 import { ApiError } from "../api/client.js";
+import { useWatchHealth } from "../api/watches.js";
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 72;
@@ -245,6 +253,27 @@ function NotificationsSection({ online }: { online: boolean }) {
   );
 }
 
+/** What the hub knows of a Jellyfin plugin: the last watch it sent, and the plugin's own latest report. */
+function JellyfinHealth({ health, report }: { health: WatchHealthDTO; report: PluginReportDTO | undefined }) {
+  const ago = (iso: string | null) => relativeTime(iso ? Date.parse(iso) : null);
+  return (
+    <span className="flex flex-col text-xs text-slate-500 dark:text-slate-400">
+      <span>Last watch {ago(health.lastWatchAt)}</span>
+      {report ? (
+        <>
+          <span>Last report {ago(report.reportedAt)}</span>
+          <span className="break-words">
+            {report.outboxQueued} queued · {report.deadLetters} dead letter{report.deadLetters === 1 ? "" : "s"}
+            {report.lastError && ` · ${report.lastError}`}
+          </span>
+        </>
+      ) : (
+        <span>No report yet</span>
+      )}
+    </span>
+  );
+}
+
 /**
  * Change the login password. Only rendered when the server actually requires one, so a LAN
  * deployment with auth off never sees it. Online-only: there is no sensible way to queue this.
@@ -256,6 +285,8 @@ function NotificationsSection({ online }: { online: boolean }) {
  */
 function DevicesSection({ online }: { online: boolean }) {
   const { data: devices, isError } = useDeviceTokens(online);
+  // Only a Jellyfin token has anything to report, so only then is the hub asked.
+  const { data: health } = useWatchHealth(online && (devices?.some((d) => d.scope === "jellyfin") ?? false));
   const createToken = useCreateDeviceToken();
   const revokeToken = useRevokeDeviceToken();
   const { showToast } = useToast();
@@ -320,6 +351,8 @@ function DevicesSection({ online }: { online: boolean }) {
               <div className="flex items-center gap-3">
                 {device.scope === "logs" ? (
                   <ScrollText size={20} aria-hidden className="shrink-0 text-slate-500" />
+                ) : device.scope === "jellyfin" ? (
+                  <Film size={20} aria-hidden className="shrink-0 text-slate-500" />
                 ) : (
                   <Smartphone size={20} aria-hidden className="shrink-0 text-slate-500" />
                 )}
@@ -329,6 +362,12 @@ function DevicesSection({ online }: { online: boolean }) {
                     {device.scope === "logs" ? "Logs only · " : ""}Last used{" "}
                     {relativeTime(device.lastUsedAt ? Date.parse(device.lastUsedAt) : null)}
                   </span>
+                  {device.scope === "jellyfin" && health && (
+                    <JellyfinHealth
+                      health={health}
+                      report={health.reports.find((r) => r.tokenId === device.id)}
+                    />
+                  )}
                 </div>
                 {confirmingRevoke !== device.id && (
                   <button
@@ -369,7 +408,9 @@ function DevicesSection({ online }: { online: boolean }) {
           <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
             {created.scope === "logs"
               ? "Copy this token into the PC's .env as HUB_LOGS_TOKEN now — it won't be shown again."
-              : `Copy this token into ${created.name} now — it won't be shown again.`}
+              : created.scope === "jellyfin"
+                ? "Paste this token into the Jellyfin plugin's settings now — it won't be shown again."
+                : `Copy this token into ${created.name} now — it won't be shown again.`}
           </p>
           <input
             readOnly
@@ -398,7 +439,7 @@ function DevicesSection({ online }: { online: boolean }) {
         <input
           type="text"
           aria-label="New device name"
-          placeholder={scope === "logs" ? "e.g. Desktop PC" : "e.g. Pixel 6"}
+          placeholder={scope === "logs" ? "e.g. Desktop PC" : scope === "jellyfin" ? "e.g. Jellyfin" : "e.g. Pixel 6"}
           value={name}
           maxLength={DEVICE_NAME_MAX_LENGTH}
           onChange={(e) => setName(e.target.value)}
@@ -415,6 +456,7 @@ function DevicesSection({ online }: { online: boolean }) {
           >
             <option value="device">Phone app: voice and lists</option>
             <option value="logs">Logs only: read from a PC</option>
+            <option value="jellyfin">Jellyfin plugin: reports what you watched</option>
           </select>
           <button
             type="submit"

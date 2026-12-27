@@ -35,6 +35,7 @@ function log(overrides: Partial<LogDTO> = {}): LogDTO {
     albums: [],
     autoDelete: false,
     time: null,
+    season: null,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,

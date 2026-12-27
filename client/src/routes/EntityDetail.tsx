@@ -1,3 +1,4 @@
+import { parseSeason, seasonLabel } from "../lib/season.js";
 import { useEffect, useState } from "react";
 import {
   CARD_ACTION_CLASS,
@@ -88,6 +89,7 @@ function LogRow({
   );
   const [autoDelete, setAutoDelete] = useState(log.autoDelete);
   const [time, setTime] = useState(log.time ?? "");
+  const [season, setSeason] = useState(log.season != null ? String(log.season) : "");
   useUnsavedChanges(formOpen);
 
   const updateLog = useUpdateLog(log.id);
@@ -111,6 +113,7 @@ function LogRow({
       people: fields.hasPeople ? people : [],
       autoDelete: fields.hasAutoDelete ? autoDelete : false,
       ...(fields.hasTime ? { time: time || null } : {}),
+      ...(fields.hasSeason ? { season: parseSeason(season) } : {}),
     });
     setFormOpen(false);
     showToast("Log updated");
@@ -151,6 +154,18 @@ function LogRow({
             aria-label="Time (optional)"
             value={time}
             onChange={(e) => setTime(e.target.value)}
+            className={`mt-2 ${FIELD_CLASS}`}
+          />
+        )}
+        {fields.hasSeason && (
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            step={1}
+            aria-label="Season (optional)"
+            value={season}
+            onChange={(e) => setSeason(e.target.value)}
             className={`mt-2 ${FIELD_CLASS}`}
           />
         )}
@@ -204,6 +219,7 @@ function LogRow({
         <span className="font-medium">
           {formatLogDate(log.date, category)}
           {log.time && ` at ${log.time}`}
+          {log.season != null && ` · ${seasonLabel(log.season)}`}
         </span>
         {fields.hasRating && <StarRating value={log.rating} readOnly />}
       </div>

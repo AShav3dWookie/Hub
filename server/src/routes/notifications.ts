@@ -17,17 +17,13 @@ export interface PushOptions {
 }
 
 /**
- * Device registration for push notifications. The reminders themselves are sent by
- * `notificationScheduler`, not from a request.
- *
- * `push` is supplied by the entrypoint, which shares one sender with the scheduler. When omitted
- * (tests that don't care about push) the keys and a real sender are made on first use.
+ * The push options, made on first use when the entrypoint didn't supply them (tests that don't
+ * care about push): VAPID keys from `app_settings` and a real sender. Shared by every router that
+ * sends, so there is one sender and one key lookup.
  */
-export function createNotificationsRouter(db: AppDb, push?: PushOptions): Router {
-  const router = Router();
-
+export function createPushResolver(db: AppDb, push?: PushOptions): () => PushOptions {
   let resolved = push;
-  const getPush = (): PushOptions => {
+  return () => {
     if (!resolved) {
       const keys = getOrCreateVapidKeys(db, generateVapidKeys);
       resolved = {
@@ -37,6 +33,21 @@ export function createNotificationsRouter(db: AppDb, push?: PushOptions): Router
     }
     return resolved;
   };
+}
+
+/**
+ * Device registration for push notifications. The reminders themselves are sent by
+ * `notificationScheduler`, not from a request.
+ *
+ * `push` is supplied by the entrypoint, which shares one sender with the scheduler. When omitted
+ * (tests that don't care about push) the keys and a real sender are made on first use.
+ */
+export function createNotificationsRouter(
+  db: AppDb,
+  push?: PushOptions,
+  getPush: () => PushOptions = createPushResolver(db, push),
+): Router {
+  const router = Router();
 
   router.get("/vapid-public-key", (_req, res) => {
     res.json({ publicKey: getPush().vapidPublicKey });

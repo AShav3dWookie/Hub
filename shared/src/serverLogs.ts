@@ -7,7 +7,7 @@ export const SERVER_LOG_LEVELS = ["info", "warn", "error"] as const;
 export type ServerLogLevel = (typeof SERVER_LOG_LEVELS)[number];
 
 /** Where an entry came from. `server` is startup; `http` is the request pipeline. */
-export const SERVER_LOG_SOURCES = ["server", "http", "voice", "notifications"] as const;
+export const SERVER_LOG_SOURCES = ["server", "http", "voice", "notifications", "watches"] as const;
 export type ServerLogSource = (typeof SERVER_LOG_SOURCES)[number];
 
 export interface ServerLogDTO {

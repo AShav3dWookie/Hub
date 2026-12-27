@@ -78,6 +78,14 @@ command is answered with exactly one action. Each rule here has lines in the phr
   "Zoe", "Mo" is "Mo Salah". Use their id. Someone who isn't in the list gets a null id and the
   name as said; never guess an id for them.
 
+## A TV season: create_log
+
+- Having watched a season of a show ("I watched season 3 of Severance", "finished series 2 of
+  Andor") is a tv entry. Its title is the show ("Severance"), not the season, and season is the
+  number said. No season said ("I watched Severance") means season null.
+- A TV entry keeps only a year: use today's year unless another was said. Season is only for tv;
+  leave it null for anything else.
+
 ## Important dates: add_important_date
 
 - A date that comes round every year for someone: "Ada's birthday is the 3rd of March", "Zoe

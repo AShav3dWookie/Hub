@@ -10,6 +10,9 @@ import type {
   ServerLogSource,
   SyncEntityType,
   VoiceRecord,
+  WatchExternalIds,
+  WatchKind,
+  WatchStatus,
 } from "@logger/shared";
 
 /**
@@ -62,6 +65,8 @@ export const logs = sqliteTable(
     autoDelete: integer("auto_delete", { mode: "boolean" }).notNull().default(false),
     // Appointments only: optional local time of day, "HH:MM". Null means untimed (all day).
     time: text("time"),
+    // TV only: optional season number (1 or more). Null means no season.
+    season: integer("season"),
     createdAt: text("created_at")
       .notNull()
       .default(sql`(current_timestamp)`),
@@ -431,5 +436,107 @@ export const serverLogs = sqliteTable(
   },
   (table) => ({
     atIdx: index("server_logs_at_idx").on(table.at),
+  }),
+);
+
+/**
+ * Finished movies (and, from slice 4, TV seasons) the Jellyfin plugin reported, waiting for the
+ * user to log or discard them (`watchService`, docs/jellyfin.md). Server-only and not synced,
+ * like `todo_picks`. **Rows are never pruned**, so an `event_key` stays known forever and a
+ * re-import or a late retry can't recreate an old watch; only a resolved watch's poster file is
+ * deleted, 30 days after `resolved_at`.
+ */
+export const pendingWatches = sqliteTable(
+  "pending_watches",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    eventKey: text("event_key").notNull().unique(),
+    kind: text("kind").$type<WatchKind>().notNull(),
+    title: text("title").notNull(),
+    year: integer("year"),
+    season: integer("season"),
+    episodeCount: integer("episode_count"),
+    externalIds: text("external_ids", { mode: "json" }).$type<WatchExternalIds>(),
+    jellyfinItemId: text("jellyfin_item_id"),
+    jellyfinSeriesId: text("jellyfin_series_id"),
+    /** `watch-<uuid>.webp` under `<photosDir>/watches`; null when none, undecodable or pruned. */
+    posterFilename: text("poster_filename"),
+    watchedAt: text("watched_at").notNull(),
+    backfill: integer("backfill", { mode: "boolean" }).notNull().default(false),
+    alreadyLogged: integer("already_logged", { mode: "boolean" }).notNull().default(false),
+    status: text("status").$type<WatchStatus>().notNull().default("pending"),
+    /** Suggested entity while pending (null = "new"); the chosen one once logged. */
+    entityId: integer("entity_id").references(() => entities.id, { onDelete: "set null" }),
+    logId: integer("log_id").references(() => logs.id, { onDelete: "set null" }),
+    createdAt: text("created_at").notNull(),
+    resolvedAt: text("resolved_at"),
+  },
+  (table) => ({
+    statusBackfillIdx: index("pending_watches_status_backfill_idx").on(table.status, table.backfill),
+  }),
+);
+
+/**
+ * Provider ids (TMDB, IMDb, TVDB) mapped to the entity the user chose for them, so the next watch
+ * of the same film or show is matched by id rather than by title. Unique per category, because
+ * TMDB numbers movies and TV separately. Server-only: only the server matches.
+ */
+export const entityExternalIds = sqliteTable(
+  "entity_external_ids",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    entityId: integer("entity_id")
+      .notNull()
+      .references(() => entities.id, { onDelete: "cascade" }),
+    category: text("category").$type<Category>().notNull(),
+    provider: text("provider").$type<"tmdb" | "imdb" | "tvdb">().notNull(),
+    externalId: text("external_id").notNull(),
+  },
+  (table) => ({
+    providerIdIdx: uniqueIndex("entity_external_ids_category_provider_external_id_idx").on(
+      table.category,
+      table.provider,
+      table.externalId,
+    ),
+  }),
+);
+
+/** The Jellyfin plugin's latest health report per token (`POST /api/watches/ping`). Server-only. */
+export const pluginReports = sqliteTable("plugin_reports", {
+  tokenId: integer("token_id")
+    .primaryKey()
+    .references(() => deviceTokens.id, { onDelete: "cascade" }),
+  outboxQueued: integer("outbox_queued").notNull(),
+  deadLetters: integer("dead_letters").notNull(),
+  lastError: text("last_error"),
+  reportedAt: text("reported_at").notNull(),
+});
+
+/**
+ * How far through a season the tracked Jellyfin user is (`PUT /api/watches/progress`,
+ * `watchService.recordProgress`). One row per series id + season, never per title, so a renamed
+ * series stays one row. A later report replaces it, an older one is ignored, and a finished (or
+ * restarted) season removes it. Server-only and not synced.
+ */
+export const watchProgress = sqliteTable(
+  "watch_progress",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    jellyfinSeriesId: text("jellyfin_series_id").notNull(),
+    season: integer("season").notNull(),
+    seriesTitle: text("series_title").notNull(),
+    watched: integer("watched").notNull(),
+    total: integer("total").notNull(),
+    externalIds: text("external_ids", { mode: "json" }).$type<WatchExternalIds>(),
+    /** The plugin's own timestamp, as sent (ISO 8601 with an offset). */
+    updatedAt: text("updated_at").notNull(),
+    /** `updatedAt` as epoch ms, so ordering and "is this older" don't depend on the offset's spelling. */
+    updatedAtMs: integer("updated_at_ms").notNull(),
+  },
+  (table) => ({
+    seriesSeasonIdx: uniqueIndex("watch_progress_series_season_idx").on(
+      table.jellyfinSeriesId,
+      table.season,
+    ),
   }),
 );

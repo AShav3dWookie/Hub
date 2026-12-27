@@ -25,7 +25,8 @@ import { createServerLogsRouter } from "./routes/serverLogs.js";
 import { requireDeviceOrSession } from "./middleware/deviceAuth.js";
 import type { VoiceParser } from "./lib/voiceModel.js";
 import { createAuthRouter } from "./routes/auth.js";
-import { createNotificationsRouter, type PushOptions } from "./routes/notifications.js";
+import { createNotificationsRouter, createPushResolver, type PushOptions } from "./routes/notifications.js";
+import { createWatchesRouter } from "./routes/watches.js";
 import { requireAuth } from "./middleware/auth.js";
 import { createErrorHandler } from "./middleware/errorHandler.js";
 
@@ -53,6 +54,9 @@ export function createApp(
   }
 
   app.use(cors());
+  // The Jellyfin plugin's poster rides in the body, so /api/watches takes 1 MB, not the global
+  // 100 kB. This must come first: the global parser would answer a 413 before this one ran.
+  app.use("/api/watches", express.json({ limit: "1mb" }));
   app.use(express.json());
   app.use(
     cookieSession({
@@ -101,8 +105,11 @@ export function createApp(
   app.use("/api/device/logs", requireDeviceOrSession(db, "logs"), createServerLogsRouter(db));
   // The companion app's list cache and shop tagging (#5). Narrow on purpose — see routes/device.ts.
   app.use("/api/device", requireDeviceOrSession(db), createDeviceRouter(db));
+  const getPush = createPushResolver(db, push);
+  // Not behind a router-level guard: the plugin's intake takes a jellyfin token, the inbox a session.
+  app.use("/api/watches", createWatchesRouter(db, photosDir, getPush));
   app.use("/api/sync", requireAuth, createSyncRouter(db, photosDir));
-  app.use("/api/notifications", requireAuth, createNotificationsRouter(db, push));
+  app.use("/api/notifications", requireAuth, createNotificationsRouter(db, push, getPush));
   app.use("/api/photos", requireAuth, express.static(photosDir));
 
   const clientDist = path.resolve(process.cwd(), "public");
