@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Router } from "express";
+import type { ZodType } from "zod";
 import type { AppDb } from "../db/client.js";
 import { config } from "../config.js";
 import { NotFoundError } from "../lib/errors.js";
@@ -27,6 +28,7 @@ import {
   sendWatchPrompt,
   watchPosterPath,
 } from "../services/watchService.js";
+import { logRefusedReport } from "../services/watchMonitor.js";
 import type { PushOptions } from "./notifications.js";
 
 /**
@@ -44,8 +46,18 @@ export function createWatchesRouter(db: AppDb, photosDir: string, getPush: () =>
   const plugin = requireDeviceOrSession(db, "jellyfin");
   const browser = [requireAuth, refuseDeviceTokens];
 
+  /** Parses a plugin report; a refused one is logged (the plugin won't retry it), then still a 400. */
+  function parseIntake<T>(schema: ZodType<T>, what: "watch" | "progress report", body: unknown): T {
+    const result = schema.safeParse(body);
+    if (!result.success) {
+      logRefusedReport(db, what, body, result.error);
+      throw result.error;
+    }
+    return result.data;
+  }
+
   router.post("/", plugin, (req, res, next) => {
-    const input = watchEventSchema.parse(req.body);
+    const input = parseIntake(watchEventSchema, "watch", req.body);
     receiveWatch(db, photosDir, input)
       .then(({ created, watch }) => {
         res.status(created ? 201 : 200).json({ id: watch.id, status: watch.status });
@@ -74,7 +86,7 @@ export function createWatchesRouter(db: AppDb, photosDir: string, getPush: () =>
   });
 
   router.put("/progress", plugin, (req, res) => {
-    recordProgress(db, watchProgressSchema.parse(req.body));
+    recordProgress(db, parseIntake(watchProgressSchema, "progress report", req.body));
     res.status(204).end();
   });
 

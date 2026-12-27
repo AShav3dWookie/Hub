@@ -360,8 +360,13 @@ rules; `routes/watches.ts` the routes. All of it is server-only: `pending_watche
   an older report ignored (still 204). `watched` 0 or `>= total` deletes the row, and so does a
   `tv_season` intake for that series and season. Same guard as the intake. The inbox lists the rows as
   `inProgress` ("In progress" on `/watches`).
-- **Log** under `watches`: intake, repeat, resolve, discard, bulk, id moves and the push result
-  (`warn` when no device accepted). Never the token.
+- **Log** under `watches`: intake, repeat, progress, resolve, discard, bulk, id moves and the push result
+  (`warn` when no device accepted). Never the token. `watchMonitor` covers the plugin itself: a
+  refused intake (the routes' `parseIntake`) is a `warn` naming the failing fields, never the body
+  (it holds the poster); `recordPluginReport` logs only *changes* in the 15-minute ping (first
+  contact, more dead letters, a new error, recovery, back after a quiet spell); and
+  `startWatchMonitor` (called only from `index.ts`, like the notification scheduler) warns once per
+  quiet spell when a Jellyfin token's last ping is over `PLUGIN_QUIET_MS` (1 h) old.
 - **Client** (`api/watches.ts`, `routes/Watches.tsx`, `routes/WatchRate.tsx`, `components/WatchesCard.tsx`,
   `sw/watchActions.ts`). Online-only and not in the replica: the queries read `/api/watches` with
   `enabled: online`, and the writes are `useMutation` + `refreshAfterMutation` (copy `api/todo.ts`),
