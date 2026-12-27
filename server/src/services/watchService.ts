@@ -16,7 +16,7 @@ import {
   type WatchProgressRequest,
 } from "@logger/shared";
 import type { AppDb } from "../db/client.js";
-import { entities, entityExternalIds, pendingWatches, pluginReports, watchProgress } from "../db/schema.js";
+import { deviceTokens, entities, entityExternalIds, pendingWatches, pluginReports, watchProgress } from "../db/schema.js";
 import { config } from "../config.js";
 import { BadRequestError, ConflictError, NotFoundError } from "../lib/errors.js";
 import { localTime } from "../lib/localClock.js";
@@ -32,6 +32,7 @@ import {
   suggestEntity,
   watchCategory,
 } from "./watchMatching.js";
+import { logPluginReportChange } from "./watchMonitor.js";
 import { removeWatchPoster, storeWatchPoster, watchPosterFile } from "./watchPosters.js";
 
 /**
@@ -459,12 +460,17 @@ export function watchPosterPath(db: AppDb, photosDir: string, id: number): strin
 
 /** Keeps the latest plugin report for a token (`POST /api/watches/ping`). */
 export function recordPluginReport(db: AppDb, tokenId: number, report: PluginPingRequest, clock?: WatchClock): void {
+  const now = nowOf(clock);
   const values = {
     outboxQueued: report.outboxQueued,
     deadLetters: report.deadLetters,
     lastError: report.lastError,
-    reportedAt: nowOf(clock).toISOString(),
+    reportedAt: now.toISOString(),
   };
+  // Only a change is logged (watchMonitor), so a steady 15-minute ping stays out of the log.
+  const previous = db.select().from(pluginReports).where(eq(pluginReports.tokenId, tokenId)).get() ?? null;
+  const token = db.select({ name: deviceTokens.name }).from(deviceTokens).where(eq(deviceTokens.id, tokenId)).get();
+  logPluginReportChange(db, token?.name ?? `#${tokenId}`, previous, values, now);
   db.insert(pluginReports)
     .values({ tokenId, ...values })
     .onConflictDoUpdate({ target: pluginReports.tokenId, set: values })

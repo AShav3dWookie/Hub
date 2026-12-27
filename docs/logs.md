@@ -51,7 +51,7 @@ Each line is `time (UTC)  LEVEL  source  message {detail}`:
 | `voice` | Every command: the words heard, the action and input chosen, the reply or the refusal, the device, how long it took. When the model failed: `modelError` (and `modelAnswer` if its answer didn't fit). A refusal is a `warn`, except a 503 (no key, or Claude unreachable), which is an `error`. |
 | `http` | A 500, with its stack. A refused device token (the path only, never the token), once per 10 minutes. |
 | `notifications` | Each reminder sent and to how many devices; one no device accepted (once an hour while it retries); devices the push service reported gone. |
-| `watches` | The Jellyfin pipeline ([jellyfin.md](jellyfin.md)): each watch received (and each repeat), logged or discarded, bulk actions, a provider id moved from one entity to another, and the phone prompt's result: a `warn` when no device accepted it. Never the plugin's token. |
+| `watches` | The Jellyfin pipeline ([jellyfin.md](jellyfin.md)): each watch received (and each repeat), each progress report, logged or discarded, bulk actions, a provider id moved from one entity to another, and the phone prompt's result: a `warn` when no device accepted it. The plugin itself: a `warn` for a watch or progress report the hub refused (a 400 the plugin won't retry), naming it and the fields that failed, never its poster; changes in its 15-minute health report, an `info` on first contact, on recovery and on reporting again after a quiet spell, a `warn` when it gives up on more events or reports a new error; and a `warn` when no report has come for over an hour, once per quiet spell. Never the plugin's token. |
 
 Kept for 14 days, and at most 10,000 entries.
 

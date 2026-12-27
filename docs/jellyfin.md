@@ -47,7 +47,23 @@ in order when it's back.
 All of this needs a connection to the hub: watches are never queued or kept offline.
 
 What the hub records about all this is in its log under the `watches` source (see
-[logs.md](logs.md)); it never contains the token.
+[logs.md](logs.md)); it never contains the token. To check on the plugin from the PC:
+
+```bash
+npm run hub:logs -- --since 24h --source watches --level warn
+```
+
+Nothing there means nothing went wrong. The `warn`s to look for:
+
+- **"Refused a watch …" / "Refused a progress report …"**: the hub turned down something the plugin
+  sent, and the plugin won't send it again. The line names the fields that failed: a plugin and hub
+  that disagree on the contract.
+- **"Jellyfin plugin … gave up on N more events" / "… reports an error"**: from the plugin's own
+  15-minute report. The error is the plugin's (the hub unreachable, the token refused, …).
+- **"No report from Jellyfin plugin … since …"**: an hour with no report. Jellyfin is down, or can't
+  reach the hub.
+
+The plugin's own detail is in Jellyfin's log (Dashboard → Logs, lines from `Jellyfin.Plugin.HubLogger`).
 
 ---
 

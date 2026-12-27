@@ -4,6 +4,7 @@ import { createApp } from "./app.js";
 import { sweepExpiredAppointments } from "./services/upcomingEventsService.js";
 import { getOrCreateVapidKeys } from "./services/pushKeysService.js";
 import { startNotificationScheduler } from "./services/notificationScheduler.js";
+import { startWatchMonitor } from "./services/watchMonitor.js";
 import { createWebPushSender, generateVapidKeys } from "./lib/webPush.js";
 import { writeLog } from "./services/serverLogService.js";
 
@@ -33,6 +34,7 @@ const sendPush = createWebPushSender(vapidKeys, config.vapidSubject);
 
 const app = createApp(db, config.photosDir, { vapidPublicKey: vapidKeys.publicKey, sendPush });
 startNotificationScheduler(db, { timeZone: config.notifyTimezone, send: sendPush });
+startWatchMonitor(db);
 
 app.listen(config.port, () => {
   // eslint-disable-next-line no-console
